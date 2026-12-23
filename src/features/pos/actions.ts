@@ -536,3 +536,60 @@ export async function voidOrderOrBillAction(
   revalidatePath("/pos");
   return { error: null, success: "Order voided." };
 }
+
+export async function sendToKitchenAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const idempotencyKey = String(
+    formData.get("idempotencyKey") ?? crypto.randomUUID()
+  );
+  const requestHash = computeOrderRequestHash({ orderId, outletId });
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("send_to_kitchen", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+    p_idempotency_key: idempotencyKey,
+    p_request_hash: requestHash,
+    p_line_stations: [],
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  revalidatePath("/kitchen");
+  return { error: null, success: "Sent to kitchen." };
+}
+
+export async function cancelKotLineAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const orderLineId = String(formData.get("orderLineId") ?? "");
+  const reason = String(formData.get("reason") ?? "");
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("cancel_kot_line", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_line_id: orderLineId,
+    p_reason: reason,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  revalidatePath("/kitchen");
+  return { error: null, success: "Line cancelled." };
+}

@@ -5,11 +5,13 @@ import { formatPaise } from "@/shared/menu/schemas";
 import {
   addOrderLineAction,
   applyDiscountAction,
+  cancelKotLineAction,
   createFloorTableAction,
   createOrderAction,
   generateBillAction,
   recordPaymentAction,
   removeOrderLineAction,
+  sendToKitchenAction,
   transferOrderTableAction,
   updateOrderLineQtyAction,
   voidOrderOrBillAction,
@@ -63,6 +65,9 @@ interface PosWorkspaceProps {
     unit_price_paise: number;
     quantity: number;
     notes: string;
+    kot_sent_at: string | null;
+    status: string;
+    cancel_reason: string | null;
   }>;
   bills: Array<{
     id: string;
@@ -131,12 +136,21 @@ export function PosWorkspace(props: PosWorkspaceProps) {
     voidOrderOrBillAction,
     initialState
   );
+  const [sendKotState, sendKotAction, sendKotPending] = useActionState(
+    sendToKitchenAction,
+    initialState
+  );
+  const [cancelLineState, cancelLineAction, cancelLinePending] = useActionState(
+    cancelKotLineAction,
+    initialState
+  );
 
   const [selectedItemId, setSelectedItemId] = useState(
     props.items[0]?.id ?? ""
   );
   const [orderKey, setOrderKey] = useState(() => crypto.randomUUID());
   const [payKey, setPayKey] = useState(() => crypto.randomUUID());
+  const [kotKey, setKotKey] = useState(() => crypto.randomUUID());
 
   const selectedItem = props.items.find((i) => i.id === selectedItemId);
   const availableTables = props.tables.filter((t) => t.status === "available");
@@ -274,6 +288,8 @@ export function PosWorkspace(props: PosWorkspaceProps) {
         <StatusBanner state={discountState} />
         <StatusBanner state={paymentState} />
         <StatusBanner state={voidState} />
+        <StatusBanner state={sendKotState} />
+        <StatusBanner state={cancelLineState} />
 
         {props.orders.map((order) => {
           const tableName =
@@ -301,8 +317,19 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                     {line.variant_name_snapshot
                       ? ` (${line.variant_name_snapshot})`
                       : ""}{" "}
-                    × {line.quantity} @ {formatPaise(line.unit_price_paise)}
-                    {order.status === "open" ? (
+                    × {line.quantity} @ {formatPaise(line.unit_price_paise)}{" "}
+                    <span>
+                      [
+                      {line.status === "cancelled"
+                        ? `CANCELLED: ${line.cancel_reason ?? ""}`
+                        : line.kot_sent_at
+                          ? "SENT"
+                          : "UNSENT"}
+                      ]
+                    </span>
+                    {order.status === "open" &&
+                    line.status === "active" &&
+                    !line.kot_sent_at ? (
                       <>
                         <form action={updateOrderLineQtyAction}>
                           <input
@@ -339,6 +366,31 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                           <button type="submit">Remove</button>
                         </form>
                       </>
+                    ) : null}
+                    {order.status === "open" &&
+                    line.status === "active" &&
+                    line.kot_sent_at &&
+                    canManage ? (
+                      <form action={cancelLineAction}>
+                        <input
+                          type="hidden"
+                          name="outletId"
+                          value={props.outletId}
+                        />
+                        <input
+                          type="hidden"
+                          name="orderLineId"
+                          value={line.id}
+                        />
+                        <input
+                          name="reason"
+                          placeholder="Cancel reason"
+                          required
+                        />
+                        <button type="submit" disabled={cancelLinePending}>
+                          Cancel Sent Line
+                        </button>
+                      </form>
                     ) : null}
                   </li>
                 ))}
@@ -392,6 +444,22 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                       </button>
                     </form>
                   ) : null}
+
+                  <form
+                    action={sendKotAction}
+                    onSubmit={() => setKotKey(crypto.randomUUID())}
+                  >
+                    <input
+                      type="hidden"
+                      name="outletId"
+                      value={props.outletId}
+                    />
+                    <input type="hidden" name="orderId" value={order.id} />
+                    <input type="hidden" name="idempotencyKey" value={kotKey} />
+                    <button type="submit" disabled={sendKotPending}>
+                      Send to Kitchen
+                    </button>
+                  </form>
 
                   <form action={billAction}>
                     <input

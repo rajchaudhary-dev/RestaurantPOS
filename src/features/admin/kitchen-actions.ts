@@ -1,0 +1,104 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRouteAccess } from "@/shared/auth/session";
+import { createSupabaseAdminClient } from "@/shared/supabase/admin";
+
+export interface AdminKitchenState {
+  error: string | null;
+  success: string | null;
+}
+
+export async function createKitchenStationAction(
+  _prev: AdminKitchenState,
+  formData: FormData
+): Promise<AdminKitchenState> {
+  const membership = await requireRouteAccess("/admin");
+  const outletId = String(formData.get("outletId") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+
+  if (!outletId || !name) {
+    return { error: "Outlet and station name are required.", success: null };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("create_kitchen_station", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_name: name,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/admin/kitchen");
+  revalidatePath("/kitchen");
+  return { error: null, success: `Station "${name}" created.` };
+}
+
+export async function renameKitchenStationAction(
+  _prev: AdminKitchenState,
+  formData: FormData
+): Promise<AdminKitchenState> {
+  const membership = await requireRouteAccess("/admin");
+  const schema = z.object({
+    outletId: z.string().uuid(),
+    stationId: z.string().uuid(),
+    name: z.string().trim().min(1, "Station name is required").max(80),
+  });
+  const parsed = schema.safeParse({
+    outletId: formData.get("outletId"),
+    stationId: formData.get("stationId"),
+    name: formData.get("name"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid input", success: null };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("rename_kitchen_station", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: parsed.data.outletId,
+    p_station_id: parsed.data.stationId,
+    p_name: parsed.data.name,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/admin/kitchen");
+  revalidatePath("/kitchen");
+  return { error: null, success: `Station renamed to "${parsed.data.name}".` };
+}
+
+export async function assignItemStationAction(
+  _prev: AdminKitchenState,
+  formData: FormData
+): Promise<AdminKitchenState> {
+  const membership = await requireRouteAccess("/admin");
+  const schema = z.object({
+    outletId: z.string().uuid(),
+    itemId: z.string().uuid(),
+    stationId: z.string().uuid(),
+  });
+  const parsed = schema.safeParse({
+    outletId: formData.get("outletId"),
+    itemId: formData.get("itemId"),
+    stationId: formData.get("stationId"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid assignment", success: null };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("assign_item_station", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: parsed.data.outletId,
+    p_item_id: parsed.data.itemId,
+    p_station_id: parsed.data.stationId,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/admin/kitchen");
+  return { error: null, success: "Item station assignment updated." };
+}

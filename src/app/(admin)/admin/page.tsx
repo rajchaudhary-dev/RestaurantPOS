@@ -22,7 +22,8 @@ export default async function AdminPage() {
     <section>
       <h1>Admin</h1>
       <p>
-        <Link href="/admin/menu">Manage Menu</Link>
+        <Link href="/admin/menu">Manage Menu</Link> |{" "}
+        <Link href="/admin/kitchen">Manage Kitchen Stations</Link>
       </p>
 
       <div>

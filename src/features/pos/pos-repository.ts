@@ -38,7 +38,7 @@ export async function getPosWorkspaceData(outletId: string | null) {
       supabase
         .from("order_lines")
         .select(
-          "id, order_id, name_snapshot, variant_name_snapshot, modifiers_snapshot, unit_price_paise, quantity, gst_rate_bps, notes"
+          "id, order_id, name_snapshot, variant_name_snapshot, modifiers_snapshot, unit_price_paise, quantity, gst_rate_bps, notes, kot_sent_at, status, cancel_reason"
         )
         .eq("outlet_id", outletId)
         .order("created_at"),
