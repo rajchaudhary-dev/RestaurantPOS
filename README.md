@@ -48,12 +48,6 @@ flowchart LR
 - **Kitchen billing restriction**: The `kitchen` role is excluded from `SELECT` on `bills` and `payments` and sees no prices on `/kitchen`.
 - **Idempotency & audit**: Order creation, `send_to_kitchen`, and `record_payment` use `idempotency_key` + `request_hash` (reusing a key with different data raises an error). Discounts, voids, and sent-line cancellations require a reason and write to append-only `audit_logs`.
 
-## Screenshots
-
-- _TODO: Add `/pos` screenshot_
-- _TODO: Add `/kitchen` live display screenshot_
-- _TODO: Add `/admin/menu` screenshot_
-
 ## Running Tests & Checks
 
 All tests run via Vitest (unit tests + live integration/RLS tests against a hosted Supabase dev project). **There are no browser end-to-end tests** (Playwright is not configured).
