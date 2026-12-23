@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CreateOutletForm, CreateStaffForm } from "@/features/admin/admin-forms";
 import { requireRouteAccess } from "@/shared/auth/session";
 import { createSupabaseServerClient } from "@/shared/supabase/server";
@@ -20,6 +21,9 @@ export default async function AdminPage() {
   return (
     <section>
       <h1>Admin</h1>
+      <p>
+        <Link href="/admin/menu">Manage Menu</Link>
+      </p>
 
       <div>
         <h2>Outlets ({outletList.length})</h2>

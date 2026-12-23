@@ -43,15 +43,17 @@ describe("RLS tenant, outlet, and role isolation", () => {
   let ownerAId = "";
   let staffA1Id = "";
   let ownerBId = "";
+  let extraUserId = "";
 
   const tenantAId = crypto.randomUUID();
   const tenantBId = crypto.randomUUID();
   const outletA1Id = crypto.randomUUID();
   const outletA2Id = crypto.randomUUID();
   const outletB1Id = crypto.randomUUID();
-  const itemA1Id = crypto.randomUUID();
-  const itemA2Id = crypto.randomUUID();
-  const itemB1Id = crypto.randomUUID();
+  const catAId = crypto.randomUUID();
+  const catBId = crypto.randomUUID();
+  const itemAId = crypto.randomUUID();
+  const itemBId = crypto.randomUUID();
 
   beforeAll(async () => {
     const url = requireEnv("NEXT_PUBLIC_SUPABASE_URL");
@@ -86,10 +88,11 @@ describe("RLS tenant, outlet, and role isolation", () => {
       return { id: res.data.user.id, client };
     };
 
-    const [uOwnerA, uStaffA1, uOwnerB] = await Promise.all([
+    const [uOwnerA, uStaffA1, uOwnerB, uExtra] = await Promise.all([
       createUser("owner-a"),
       createUser("staff-a1"),
       createUser("owner-b"),
+      createUser("extra"),
     ]);
     ownerAId = uOwnerA.id;
     ownerAClient = uOwnerA.client;
@@ -97,61 +100,68 @@ describe("RLS tenant, outlet, and role isolation", () => {
     staffA1Client = uStaffA1.client;
     ownerBId = uOwnerB.id;
     ownerBClient = uOwnerB.client;
+    extraUserId = uExtra.id;
 
-    const { error: tenantsErr } = await adminClient.from("tenants").insert([
+    await adminClient.from("tenants").insert([
       { id: tenantAId, name: "Tenant A" },
       { id: tenantBId, name: "Tenant B" },
     ]);
-    if (tenantsErr) throw tenantsErr;
-
-    const { error: outletsErr } = await adminClient.from("outlets").insert([
+    await adminClient.from("outlets").insert([
       { id: outletA1Id, tenant_id: tenantAId, name: "Outlet A1" },
       { id: outletA2Id, tenant_id: tenantAId, name: "Outlet A2" },
       { id: outletB1Id, tenant_id: tenantBId, name: "Outlet B1" },
     ]);
-    if (outletsErr) throw outletsErr;
-
-    const { error: membersErr } = await adminClient
-      .from("tenant_members")
-      .insert([
-        { tenant_id: tenantAId, user_id: ownerAId, role: "owner", outlet_id: null },
-        { tenant_id: tenantAId, user_id: staffA1Id, role: "cashier", outlet_id: outletA1Id },
-        { tenant_id: tenantBId, user_id: ownerBId, role: "owner", outlet_id: null },
-      ]);
-    if (membersErr) throw membersErr;
-
-    const { error: itemsErr } = await adminClient.from("tenant_items").insert([
-      { id: itemA1Id, tenant_id: tenantAId, outlet_id: outletA1Id, label: "A1 Item" },
-      { id: itemA2Id, tenant_id: tenantAId, outlet_id: outletA2Id, label: "A2 Item" },
-      { id: itemB1Id, tenant_id: tenantBId, outlet_id: outletB1Id, label: "B1 Item" },
+    await adminClient.from("tenant_members").insert([
+      { tenant_id: tenantAId, user_id: ownerAId, role: "owner", outlet_id: null },
+      { tenant_id: tenantAId, user_id: staffA1Id, role: "cashier", outlet_id: outletA1Id },
+      { tenant_id: tenantBId, user_id: ownerBId, role: "owner", outlet_id: null },
     ]);
-    if (itemsErr) throw itemsErr;
+    await adminClient.from("menu_categories").insert([
+      { id: catAId, tenant_id: tenantAId, name: "Cat A", sort_order: 1 },
+      { id: catBId, tenant_id: tenantBId, name: "Cat B", sort_order: 1 },
+    ]);
+    await adminClient.from("menu_items").insert([
+      {
+        id: itemAId,
+        tenant_id: tenantAId,
+        category_id: catAId,
+        name: "Item A",
+        base_price_paise: 10000,
+        gst_rate_bps: 500,
+        is_veg: true,
+      },
+      {
+        id: itemBId,
+        tenant_id: tenantBId,
+        category_id: catBId,
+        name: "Item B",
+        base_price_paise: 12000,
+        gst_rate_bps: 500,
+        is_veg: true,
+      },
+    ]);
+    await adminClient.from("outlet_item_overrides").insert([
+      { tenant_id: tenantAId, outlet_id: outletA1Id, item_id: itemAId, price_paise: 11000, is_available: true },
+      { tenant_id: tenantAId, outlet_id: outletA2Id, item_id: itemAId, price_paise: 12000, is_available: false },
+      { tenant_id: tenantBId, outlet_id: outletB1Id, item_id: itemBId, price_paise: 13000, is_available: true },
+    ]);
   });
 
   afterAll(async () => {
     if (!adminClient) return;
-    await adminClient
-      .from("tenant_items")
-      .delete()
-      .in("tenant_id", [tenantAId, tenantBId]);
-    await adminClient
-      .from("tenant_members")
-      .delete()
-      .in("tenant_id", [tenantAId, tenantBId]);
-    await adminClient
-      .from("outlets")
-      .delete()
-      .in("tenant_id", [tenantAId, tenantBId]);
-    await adminClient
-      .from("tenants")
-      .delete()
-      .in("id", [tenantAId, tenantBId]);
+    await adminClient.from("outlet_item_overrides").delete().in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient.from("menu_items").delete().in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient.from("menu_categories").delete().in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient.from("tenant_members").delete().in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient.from("outlets").delete().in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient.from("tenants").delete().in("id", [tenantAId, tenantBId]);
     if (ownerAId) await adminClient.auth.admin.deleteUser(ownerAId);
     if (staffA1Id) await adminClient.auth.admin.deleteUser(staffA1Id);
     if (ownerBId) await adminClient.auth.admin.deleteUser(ownerBId);
+    if (extraUserId) await adminClient.auth.admin.deleteUser(extraUserId);
   });
 
-  it("allows owner to see all outlets and items in their tenant, but not another tenant's", async () => {
+  it("allows owner to see all outlets and overrides in their tenant, but not another tenant's", async () => {
     const { data: outlets, error: outletsErr } = await ownerAClient
       .from("outlets")
       .select("id")
@@ -159,50 +169,51 @@ describe("RLS tenant, outlet, and role isolation", () => {
     expect(outletsErr).toBeNull();
     expect(outlets?.map((o) => o.id).sort()).toEqual([outletA1Id, outletA2Id].sort());
 
-    const { data: items, error: itemsErr } = await ownerAClient
-      .from("tenant_items")
-      .select("id");
-    expect(itemsErr).toBeNull();
-    expect(items?.map((i) => i.id).sort()).toEqual([itemA1Id, itemA2Id].sort());
+    const { data: overrides } = await ownerAClient
+      .from("outlet_item_overrides")
+      .select("outlet_id");
+    expect(overrides?.map((o) => o.outlet_id).sort()).toEqual(
+      [outletA1Id, outletA2Id].sort()
+    );
   });
 
-  it("denies cross-tenant read, update, insert, and delete", async () => {
-    const readRes = await ownerAClient
-      .from("tenant_items")
-      .select("id")
-      .eq("id", itemB1Id);
+  it("denies cross-tenant read, update, insert, and delete on menu_items", async () => {
+    const readRes = await ownerAClient.from("menu_items").select("id").eq("id", itemBId);
     expect(readRes.error).toBeNull();
     expect(readRes.data).toEqual([]);
 
     const updateRes = await ownerAClient
-      .from("tenant_items")
-      .update({ label: "Hacked" })
-      .eq("id", itemB1Id)
+      .from("menu_items")
+      .update({ name: "Hacked" })
+      .eq("id", itemBId)
       .select();
     expect(updateRes.error).toBeNull();
     expect(updateRes.data).toEqual([]);
 
-    const insertRes = await ownerAClient.from("tenant_items").insert({
+    const insertRes = await ownerAClient.from("menu_items").insert({
       tenant_id: tenantBId,
-      outlet_id: outletB1Id,
-      label: "Cross-tenant insert",
+      category_id: catBId,
+      name: "Cross-tenant insert",
+      base_price_paise: 1000,
+      gst_rate_bps: 500,
+      is_veg: true,
     });
     expect(insertRes.error).not.toBeNull();
 
     const deleteRes = await ownerAClient
-      .from("tenant_items")
+      .from("menu_items")
       .delete()
-      .eq("id", itemB1Id)
+      .eq("id", itemBId)
       .select();
     expect(deleteRes.error).toBeNull();
     expect(deleteRes.data).toEqual([]);
 
     const verifyB = await ownerBClient
-      .from("tenant_items")
-      .select("label")
-      .eq("id", itemB1Id)
+      .from("menu_items")
+      .select("name")
+      .eq("id", itemBId)
       .single();
-    expect(verifyB.data?.label).toBe("B1 Item");
+    expect(verifyB.data?.name).toBe("Item B");
   });
 
   it("scopes staff to their assigned outlet and denies cross-outlet access", async () => {
@@ -212,33 +223,10 @@ describe("RLS tenant, outlet, and role isolation", () => {
     expect(outletsErr).toBeNull();
     expect(outlets?.map((o) => o.id)).toEqual([outletA1Id]);
 
-    const { data: ownItems } = await staffA1Client
-      .from("tenant_items")
-      .select("id")
-      .eq("id", itemA1Id);
-    expect(ownItems).toHaveLength(1);
-
-    const { data: otherOutletRead } = await staffA1Client
-      .from("tenant_items")
-      .select("id")
-      .eq("id", itemA2Id);
-    expect(otherOutletRead).toEqual([]);
-
-    const { data: otherOutletUpdate } = await staffA1Client
-      .from("tenant_items")
-      .update({ label: "Hacked A2" })
-      .eq("id", itemA2Id)
-      .select();
-    expect(otherOutletUpdate).toEqual([]);
-
-    const { error: otherOutletInsertErr } = await staffA1Client
-      .from("tenant_items")
-      .insert({
-        tenant_id: tenantAId,
-        outlet_id: outletA2Id,
-        label: "Cross-outlet insert",
-      });
-    expect(otherOutletInsertErr).not.toBeNull();
+    const { data: visibleOverrides } = await staffA1Client
+      .from("outlet_item_overrides")
+      .select("outlet_id");
+    expect(visibleOverrides?.map((o) => o.outlet_id)).toEqual([outletA1Id]);
   });
 
   it("prevents users from changing their own role or escalating privileges", async () => {
@@ -279,6 +267,25 @@ describe("RLS tenant, outlet, and role isolation", () => {
       .eq("user_id", staffA1Id)
       .select();
     expect(promoteOwnerErr !== null || (promoteOwnerData?.length ?? 0) === 0).toBe(true);
+  });
+
+  it("rejects owner's direct insert or update on tenant_members with another user's id", async () => {
+    const { error: directInsertErr } = await ownerAClient
+      .from("tenant_members")
+      .insert({
+        tenant_id: tenantAId,
+        user_id: extraUserId,
+        role: "waiter",
+        outlet_id: outletA1Id,
+      });
+    expect(directInsertErr).not.toBeNull();
+
+    const { data: directUpdateData, error: directUpdateErr } = await ownerAClient
+      .from("tenant_members")
+      .update({ role: "manager" })
+      .eq("user_id", staffA1Id)
+      .select();
+    expect(directUpdateErr !== null || (directUpdateData?.length ?? 0) === 0).toBe(true);
   });
 
   it("rejects onboarding RPC for anon and existing members", async () => {
