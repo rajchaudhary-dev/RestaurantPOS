@@ -29,7 +29,6 @@ describe("RLS & RPC floor_tables", () => {
   let adminClient: SupabaseClient;
   let anonClient: SupabaseClient;
   let ownerAClient: SupabaseClient;
-  let managerA1Client: SupabaseClient;
   let cashierA1Client: SupabaseClient;
 
   let ownerAId = "";
@@ -83,7 +82,6 @@ describe("RLS & RPC floor_tables", () => {
     ownerAId = uOwnerA.id;
     ownerAClient = uOwnerA.client;
     managerA1Id = uManagerA1.id;
-    managerA1Client = uManagerA1.client;
     cashierA1Id = uCashierA1.id;
     cashierA1Client = uCashierA1.client;
 
