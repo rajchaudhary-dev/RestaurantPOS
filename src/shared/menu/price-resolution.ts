@@ -1,14 +1,4 @@
 /**
- * Resolves the effective GST-exclusive price in integer paise for an item without variants.
- */
-export function resolveItemPricePaise(input: {
-  basePricePaise: number;
-  overridePricePaise?: number | null;
-}): number {
-  return input.overridePricePaise ?? input.basePricePaise;
-}
-
-/**
  * Resolves the effective GST-exclusive price in integer paise.
  * If a variant is selected, variant price (and variant outlet override) wins over item base/override price.
  */

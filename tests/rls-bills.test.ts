@@ -183,4 +183,107 @@ describe("RLS & RPC bills, sequential bill numbers, and concurrency", () => {
     expect(zeroBill.data.total_paise).toBe(0);
     expect(zeroBill.data.status).toBe("paid");
   });
+
+  it("groups lines by GST rate before rounding and allocates pre-tax discounts via largest-remainder", async () => {
+    // Order 1: two 5% lines of 5050 + one 18% line of 10000 -> grouped 5% = 10100 (CGST 253), 18% = 10000 (CGST 900) -> CGST 1153
+    const ord1 = await adminClient.rpc("create_order", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_table_id: null,
+      p_idempotency_key: "bill-grp-1",
+      p_request_hash: "bg-1",
+      p_notes: "",
+      p_lines: [
+        { item_id: null, variant_id: null, combo_id: null, name_snapshot: "A", variant_name_snapshot: null, modifiers_snapshot: [], unit_price_paise: 5050, quantity: 1, gst_rate_bps: 500, notes: "" },
+        { item_id: null, variant_id: null, combo_id: null, name_snapshot: "B", variant_name_snapshot: null, modifiers_snapshot: [], unit_price_paise: 5050, quantity: 1, gst_rate_bps: 500, notes: "" },
+        { item_id: null, variant_id: null, combo_id: null, name_snapshot: "C", variant_name_snapshot: null, modifiers_snapshot: [], unit_price_paise: 10000, quantity: 1, gst_rate_bps: 1800, notes: "" },
+      ],
+    });
+    expect(ord1.error).toBeNull();
+    await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: ord1.data.id,
+      p_idempotency_key: "bill-grp-kot-1",
+      p_request_hash: "bgk-1",
+      p_line_stations: [],
+    });
+
+    const grpBill = await adminClient.rpc("generate_bill", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: ord1.data.id,
+    });
+    expect(grpBill.error).toBeNull();
+    expect(grpBill.data.subtotal_paise).toBe(20100);
+    expect(grpBill.data.cgst_paise).toBe(1153);
+    expect(grpBill.data.sgst_paise).toBe(1153);
+    expect(grpBill.data.total_paise).toBe(22406);
+
+    // Order 2: 10000 @ 5% + 20000 @ 18%, discount 3000 -> shares 1000 & 2000 -> taxable 9000 @ 5% (225) + 18000 @ 18% (1620) -> CGST 1845
+    const ord2 = await adminClient.rpc("create_order", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_table_id: null,
+      p_idempotency_key: "bill-disc-1",
+      p_request_hash: "bd-1",
+      p_notes: "",
+      p_lines: [
+        { item_id: null, variant_id: null, combo_id: null, name_snapshot: "D", variant_name_snapshot: null, modifiers_snapshot: [], unit_price_paise: 10000, quantity: 1, gst_rate_bps: 500, notes: "" },
+        { item_id: null, variant_id: null, combo_id: null, name_snapshot: "E", variant_name_snapshot: null, modifiers_snapshot: [], unit_price_paise: 20000, quantity: 1, gst_rate_bps: 1800, notes: "" },
+      ],
+    });
+    expect(ord2.error).toBeNull();
+    await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: ord2.data.id,
+      p_idempotency_key: "bill-disc-kot-1",
+      p_request_hash: "bdk-1",
+      p_line_stations: [],
+    });
+
+    const rawBill = await adminClient.rpc("generate_bill", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: ord2.data.id,
+    });
+    expect(rawBill.error).toBeNull();
+
+    const discBill = await adminClient.rpc("apply_bill_discount", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_bill_id: rawBill.data.id,
+      p_discount_paise: 3000,
+      p_reason: "Promo",
+    });
+    expect(discBill.error).toBeNull();
+    expect(discBill.data.subtotal_paise).toBe(30000);
+    expect(discBill.data.discount_paise).toBe(3000);
+    expect(discBill.data.cgst_paise).toBe(1845);
+    expect(discBill.data.sgst_paise).toBe(1845);
+    expect(discBill.data.total_paise).toBe(30690);
+
+    // 100% discount zeroes tax and total
+    const fullDisc = await adminClient.rpc("apply_bill_discount", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_bill_id: rawBill.data.id,
+      p_discount_paise: 30000,
+      p_reason: "Comp",
+    });
+    expect(fullDisc.error).toBeNull();
+    expect(fullDisc.data.cgst_paise).toBe(0);
+    expect(fullDisc.data.sgst_paise).toBe(0);
+    expect(fullDisc.data.total_paise).toBe(0);
+    expect(fullDisc.data.status).toBe("paid");
+  });
 });

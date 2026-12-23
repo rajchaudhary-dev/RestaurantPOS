@@ -248,4 +248,87 @@ describe("RLS & RPC KOT creation, sequential numbers, combo split, and unsent-li
     });
     expect(okBill.error).toBeNull();
   });
+
+  it("routes assigned regular items to their station and unassigned items to the default station", async () => {
+    const ord = await adminClient.rpc("create_order", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_table_id: null,
+      p_idempotency_key: "kot-ord-reg",
+      p_request_hash: "kh-reg",
+      p_notes: "",
+      p_lines: [
+        {
+          item_id: itemPizzaId,
+          variant_id: null,
+          combo_id: null,
+          name_snapshot: "Pizza",
+          variant_name_snapshot: null,
+          modifiers_snapshot: [],
+          combo_components_snapshot: [],
+          unit_price_paise: 25000,
+          quantity: 1,
+          gst_rate_bps: 500,
+          notes: "Crispy",
+        },
+        {
+          item_id: itemCokeId,
+          variant_id: null,
+          combo_id: null,
+          name_snapshot: "Coke",
+          variant_name_snapshot: null,
+          modifiers_snapshot: [],
+          combo_components_snapshot: [],
+          unit_price_paise: 6000,
+          quantity: 2,
+          gst_rate_bps: 1800,
+          notes: "",
+        },
+      ],
+    });
+    expect(ord.error).toBeNull();
+
+    const sent = await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: ord.data.id,
+      p_idempotency_key: "send-reg",
+      p_request_hash: "sr-1",
+      p_line_stations: [],
+    });
+    expect(sent.error).toBeNull();
+    expect(sent.data).toHaveLength(2);
+
+    const barKot = sent.data.find(
+      (k: { station_id: string }) => k.station_id === barStationId
+    );
+    const defaultKot = sent.data.find(
+      (k: { station_id: string }) => k.station_id !== barStationId
+    );
+    expect(barKot).toBeDefined();
+    expect(defaultKot).toBeDefined();
+
+    const { data: lines } = await adminClient
+      .from("kot_lines")
+      .select("kot_id, name_snapshot, quantity, notes")
+      .in("kot_id", [barKot.id, defaultKot.id]);
+
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kot_id: barKot.id,
+          name_snapshot: "Coke",
+          quantity: 2,
+        }),
+        expect.objectContaining({
+          kot_id: defaultKot.id,
+          name_snapshot: "Pizza",
+          quantity: 1,
+          notes: "Crispy",
+        }),
+      ])
+    );
+  });
 });

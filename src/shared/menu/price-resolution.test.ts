@@ -2,26 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   resolveEffectivePricePaise,
   resolveItemAvailability,
-  resolveItemPricePaise,
 } from "./price-resolution";
-
-describe("resolveItemPricePaise (GST-exclusive)", () => {
-  it("returns basePricePaise when there is no outlet override", () => {
-    expect(resolveItemPricePaise({ basePricePaise: 25000 })).toBe(25000);
-  });
-
-  it("returns basePricePaise when outlet override price is null", () => {
-    expect(
-      resolveItemPricePaise({ basePricePaise: 25000, overridePricePaise: null })
-    ).toBe(25000);
-  });
-
-  it("returns overridePricePaise when outlet override price is set", () => {
-    expect(
-      resolveItemPricePaise({ basePricePaise: 25000, overridePricePaise: 29900 })
-    ).toBe(29900);
-  });
-});
 
 describe("resolveEffectivePricePaise (items with and without variants)", () => {
   it("uses variant price over item base price and item override", () => {
