@@ -14,11 +14,23 @@ export const createItemSchema = z.object({
   isVeg: z.boolean(),
 });
 
+export const updateItemSchema = z.object({
+  itemId: z.string().uuid("Valid item is required"),
+  name: z.string().trim().min(1, "Item name is required").max(120),
+  basePricePaise: z.coerce.number().int().min(0),
+  isAvailable: z.boolean(),
+});
+
 export const createVariantSchema = z.object({
   itemId: z.string().uuid("Valid item is required"),
   name: z.string().trim().min(1, "Variant name is required").max(80),
   pricePaise: z.coerce.number().int().min(0),
   sortOrder: z.coerce.number().int().min(0).default(0),
+});
+
+export const updateVariantSchema = z.object({
+  variantId: z.string().uuid("Valid variant is required"),
+  pricePaise: z.coerce.number().int().min(0),
 });
 
 export const createModifierGroupSchema = z
@@ -36,6 +48,13 @@ export const createModifierSchema = z.object({
   groupId: z.string().uuid("Valid modifier group is required"),
   name: z.string().trim().min(1, "Modifier name is required").max(80),
   priceDeltaPaise: z.coerce.number().int().min(0).default(0),
+});
+
+export const updateModifierSchema = z.object({
+  modifierId: z.string().uuid("Valid modifier is required"),
+  name: z.string().trim().min(1, "Modifier name is required").max(80),
+  priceDeltaPaise: z.coerce.number().int().min(0),
+  isAvailable: z.boolean(),
 });
 
 export const linkItemModifierGroupSchema = z.object({

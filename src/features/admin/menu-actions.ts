@@ -12,6 +12,9 @@ import {
   createVariantSchema,
   itemOverrideSchema,
   linkItemModifierGroupSchema,
+  updateItemSchema,
+  updateModifierSchema,
+  updateVariantSchema,
   variantOverrideSchema,
 } from "@/shared/menu/schemas";
 import { createSupabaseServerClient } from "@/shared/supabase/server";
@@ -375,4 +378,106 @@ export async function upsertVariantOverrideAction(
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
   return { error: null, success: "Variant outlet override saved." };
+}
+
+export async function updateItemAction(
+  _prev: MenuActionState,
+  formData: FormData
+): Promise<MenuActionState> {
+  const membership = await requireRouteAccess("/admin");
+  if (membership.role !== "owner") {
+    return { error: "Only owners can edit the shared menu.", success: null };
+  }
+
+  const parsed = updateItemSchema.safeParse({
+    itemId: formData.get("itemId"),
+    name: formData.get("name"),
+    basePricePaise: formData.get("basePricePaise"),
+    isAvailable: formData.get("isAvailable") === "on",
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid item update", success: null };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("menu_items")
+    .update({
+      name: parsed.data.name,
+      base_price_paise: parsed.data.basePricePaise,
+      is_available: parsed.data.isAvailable,
+    })
+    .eq("id", parsed.data.itemId)
+    .eq("tenant_id", membership.tenantId);
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/admin/menu");
+  revalidatePath("/pos");
+  return { error: null, success: `Item "${parsed.data.name}" updated.` };
+}
+
+export async function updateModifierAction(
+  _prev: MenuActionState,
+  formData: FormData
+): Promise<MenuActionState> {
+  const membership = await requireRouteAccess("/admin");
+  if (membership.role !== "owner") {
+    return { error: "Only owners can edit the shared menu.", success: null };
+  }
+
+  const parsed = updateModifierSchema.safeParse({
+    modifierId: formData.get("modifierId"),
+    name: formData.get("name"),
+    priceDeltaPaise: formData.get("priceDeltaPaise"),
+    isAvailable: formData.get("isAvailable") === "on",
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid modifier update", success: null };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("modifiers")
+    .update({
+      name: parsed.data.name,
+      price_delta_paise: parsed.data.priceDeltaPaise,
+      is_available: parsed.data.isAvailable,
+    })
+    .eq("id", parsed.data.modifierId)
+    .eq("tenant_id", membership.tenantId);
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/admin/menu");
+  revalidatePath("/pos");
+  return { error: null, success: `Modifier "${parsed.data.name}" updated.` };
+}
+
+export async function updateVariantAction(
+  _prev: MenuActionState,
+  formData: FormData
+): Promise<MenuActionState> {
+  const membership = await requireRouteAccess("/admin");
+  if (membership.role !== "owner") {
+    return { error: "Only owners can edit the shared menu.", success: null };
+  }
+
+  const parsed = updateVariantSchema.safeParse({
+    variantId: formData.get("variantId"),
+    pricePaise: formData.get("pricePaise"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid variant update", success: null };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("menu_variants")
+    .update({ price_paise: parsed.data.pricePaise })
+    .eq("id", parsed.data.variantId)
+    .eq("tenant_id", membership.tenantId);
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/admin/menu");
+  revalidatePath("/pos");
+  return { error: null, success: "Variant price updated." };
 }

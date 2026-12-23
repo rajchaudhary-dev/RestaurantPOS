@@ -10,6 +10,9 @@ import {
   createModifierGroupAction,
   createVariantAction,
   linkItemModifierGroupAction,
+  updateItemAction,
+  updateModifierAction,
+  updateVariantAction,
   upsertItemOverrideAction,
   upsertVariantOverrideAction,
   type MenuActionState,
@@ -298,6 +301,84 @@ export function VariantOverrideForm({
       <button type="submit" disabled={pending || outlets.length === 0 || variants.length === 0}>
         Save Variant Override
       </button>
+    </form>
+  );
+}
+
+export function EditItemForm({
+  item,
+}: {
+  item: { id: string; name: string; base_price_paise: number; is_available: boolean };
+}) {
+  const [state, action, pending] = useActionState(updateItemAction, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="itemId" value={item.id} />
+      <input name="name" defaultValue={item.name} aria-label="Item name" required />
+      <input
+        name="basePricePaise"
+        type="number"
+        min={0}
+        defaultValue={item.base_price_paise}
+        aria-label="Item price (paise)"
+        required
+      />
+      <label>
+        <input name="isAvailable" type="checkbox" defaultChecked={item.is_available} /> Available
+      </label>
+      <button type="submit" disabled={pending}>Save Item</button>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+export function EditVariantForm({
+  variant,
+}: {
+  variant: { id: string; name: string; price_paise: number };
+}) {
+  const [state, action, pending] = useActionState(updateVariantAction, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="variantId" value={variant.id} />
+      <span>{variant.name}: </span>
+      <input
+        name="pricePaise"
+        type="number"
+        min={0}
+        defaultValue={variant.price_paise}
+        aria-label={`${variant.name} price (paise)`}
+        required
+      />
+      <button type="submit" disabled={pending}>Save Variant</button>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+export function EditModifierForm({
+  modifier,
+}: {
+  modifier: { id: string; name: string; price_delta_paise: number; is_available: boolean };
+}) {
+  const [state, action, pending] = useActionState(updateModifierAction, initial);
+  return (
+    <form action={action}>
+      <input type="hidden" name="modifierId" value={modifier.id} />
+      <input name="name" defaultValue={modifier.name} aria-label="Modifier name" required />
+      <input
+        name="priceDeltaPaise"
+        type="number"
+        min={0}
+        defaultValue={modifier.price_delta_paise}
+        aria-label="Modifier price delta (paise)"
+        required
+      />
+      <label>
+        <input name="isAvailable" type="checkbox" defaultChecked={modifier.is_available} /> Available
+      </label>
+      <button type="submit" disabled={pending}>Save Modifier</button>
+      <FormStatus state={state} />
     </form>
   );
 }
