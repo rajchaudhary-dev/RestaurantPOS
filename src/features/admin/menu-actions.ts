@@ -280,6 +280,21 @@ export async function addComboItemAction(
   }
 
   const supabase = await createSupabaseServerClient();
+
+  if (!parsed.data.variantId) {
+    const { count } = await supabase
+      .from("menu_variants")
+      .select("id", { count: "exact", head: true })
+      .eq("item_id", parsed.data.itemId)
+      .eq("tenant_id", membership.tenantId);
+    if ((count ?? 0) > 0) {
+      return {
+        error: "This item has variants; please select a variant for the combo.",
+        success: null,
+      };
+    }
+  }
+
   const { error } = await supabase.from("combo_items").insert({
     tenant_id: membership.tenantId,
     combo_id: parsed.data.comboId,
