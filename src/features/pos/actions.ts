@@ -1,0 +1,528 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireRouteAccess, type CurrentMembership } from "@/shared/auth/session";
+import {
+  buildComboOrderLine,
+  buildItemOrderLine,
+  computeOrderRequestHash,
+  type OrderLineSnapshot,
+} from "@/shared/orders/order-builder";
+import { createSupabaseAdminClient } from "@/shared/supabase/admin";
+import { createSupabaseServerClient } from "@/shared/supabase/server";
+
+export interface PosActionState {
+  error: string | null;
+  success: string | null;
+}
+
+async function resolveOutletId(
+  membership: CurrentMembership,
+  requestedOutletId: FormDataEntryValue | null
+): Promise<string | null> {
+  if (membership.role !== "owner") {
+    return membership.outletId;
+  }
+  const candidate = typeof requestedOutletId === "string" ? requestedOutletId : "";
+  if (!candidate) return null;
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("outlets")
+    .select("id")
+    .eq("id", candidate)
+    .eq("tenant_id", membership.tenantId)
+    .maybeSingle();
+  return data?.id ?? null;
+}
+
+async function resolveMenuLineOnServer(input: {
+  tenantId: string;
+  outletId: string;
+  kind: "item" | "combo";
+  itemId?: string;
+  variantId?: string;
+  modifierIds: string[];
+  comboId?: string;
+  quantity: number;
+  notes: string;
+}): Promise<{ ok: true; line: OrderLineSnapshot } | { ok: false; error: string }> {
+  const supabase = await createSupabaseServerClient();
+
+  if (input.kind === "combo" && input.comboId) {
+    const { data: combo } = await supabase
+      .from("combos")
+      .select("id, name, price_paise, gst_rate_bps, is_available")
+      .eq("id", input.comboId)
+      .eq("tenant_id", input.tenantId)
+      .maybeSingle();
+    if (!combo) return { ok: false, error: "Combo not found" };
+
+    const { data: comboItems } = await supabase
+      .from("combo_items")
+      .select("item_id, variant_id")
+      .eq("combo_id", combo.id);
+    const itemIds = (comboItems ?? []).map((ci) => ci.item_id);
+
+    const [itemsRes, variantsRes, overridesRes] = await Promise.all([
+      supabase.from("menu_items").select("id, is_available").in("id", itemIds),
+      supabase.from("menu_variants").select("item_id").in("item_id", itemIds),
+      supabase
+        .from("outlet_item_overrides")
+        .select("item_id, is_available")
+        .eq("outlet_id", input.outletId)
+        .in("item_id", itemIds),
+    ]);
+
+    const itemMap = new Map((itemsRes.data ?? []).map((i) => [i.id, i]));
+    const itemsWithVariants = new Set((variantsRes.data ?? []).map((v) => v.item_id));
+    const ovMap = new Map((overridesRes.data ?? []).map((o) => [o.item_id, o]));
+
+    return buildComboOrderLine({
+      combo: {
+        id: combo.id,
+        name: combo.name,
+        pricePaise: combo.price_paise,
+        gstRateBps: combo.gst_rate_bps,
+        isAvailable: combo.is_available,
+      },
+      constituents: (comboItems ?? []).map((ci) => ({
+        itemId: ci.item_id,
+        variantId: ci.variant_id,
+        itemHasVariants: itemsWithVariants.has(ci.item_id),
+        baseAvailable: itemMap.get(ci.item_id)?.is_available ?? false,
+        overrideAvailable: ovMap.get(ci.item_id)?.is_available,
+      })),
+      quantity: input.quantity,
+      notes: input.notes,
+    });
+  }
+
+  if (!input.itemId) return { ok: false, error: "Item is required" };
+
+  const [itemRes, variantsRes, itemOvRes, linkRes] = await Promise.all([
+    supabase
+      .from("menu_items")
+      .select("id, name, base_price_paise, gst_rate_bps, is_available")
+      .eq("id", input.itemId)
+      .eq("tenant_id", input.tenantId)
+      .maybeSingle(),
+    supabase
+      .from("menu_variants")
+      .select("id, name, price_paise")
+      .eq("item_id", input.itemId),
+    supabase
+      .from("outlet_item_overrides")
+      .select("price_paise, is_available")
+      .eq("outlet_id", input.outletId)
+      .eq("item_id", input.itemId)
+      .maybeSingle(),
+    supabase
+      .from("item_modifier_groups")
+      .select("group_id")
+      .eq("item_id", input.itemId),
+  ]);
+
+  const item = itemRes.data;
+  if (!item) return { ok: false, error: "Menu item not found" };
+
+  const variants = variantsRes.data ?? [];
+  const selectedVariant = input.variantId
+    ? variants.find((v) => v.id === input.variantId)
+    : undefined;
+  if (input.variantId && !selectedVariant) {
+    return { ok: false, error: "Selected variant does not belong to item" };
+  }
+
+  const varOvRes = selectedVariant
+    ? await supabase
+        .from("outlet_variant_overrides")
+        .select("price_paise")
+        .eq("outlet_id", input.outletId)
+        .eq("variant_id", selectedVariant.id)
+        .maybeSingle()
+    : { data: null };
+
+  const groupIds = (linkRes.data ?? []).map((l) => l.group_id);
+  const [groupsRes, modsRes] =
+    groupIds.length > 0
+      ? await Promise.all([
+          supabase
+            .from("modifier_groups")
+            .select("id, name, min_select, max_select")
+            .in("id", groupIds),
+          supabase
+            .from("modifiers")
+            .select("id, group_id, name, price_delta_paise, is_available")
+            .in("group_id", groupIds),
+        ])
+      : [{ data: [] }, { data: [] }];
+
+  const linkedGroups = (groupsRes.data ?? []).map((g) => ({
+    id: g.id,
+    name: g.name,
+    minSelect: g.min_select,
+    maxSelect: g.max_select,
+    modifiers: (modsRes.data ?? [])
+      .filter((m) => m.group_id === g.id)
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        priceDeltaPaise: m.price_delta_paise,
+        isAvailable: m.is_available,
+      })),
+  }));
+
+  return buildItemOrderLine({
+    item: {
+      id: item.id,
+      name: item.name,
+      basePricePaise: item.base_price_paise,
+      overridePricePaise: itemOvRes.data?.price_paise,
+      gstRateBps: item.gst_rate_bps,
+      isAvailable: item.is_available,
+      overrideAvailable: itemOvRes.data?.is_available,
+      hasVariants: variants.length > 0,
+    },
+    variant: selectedVariant
+      ? {
+          id: selectedVariant.id,
+          name: selectedVariant.name,
+          pricePaise: selectedVariant.price_paise,
+          overridePricePaise: varOvRes.data?.price_paise,
+        }
+      : undefined,
+    linkedGroups,
+    selectedModifierIds: input.modifierIds,
+    quantity: input.quantity,
+    notes: input.notes,
+  });
+}
+
+function toSqlLine(line: OrderLineSnapshot) {
+  return {
+    item_id: line.itemId,
+    variant_id: line.variantId,
+    combo_id: line.comboId,
+    name_snapshot: line.nameSnapshot,
+    variant_name_snapshot: line.variantNameSnapshot,
+    modifiers_snapshot: line.modifiersSnapshot.map((m) => ({
+      id: m.id,
+      name: m.name,
+      price_delta_paise: m.priceDeltaPaise,
+    })),
+    unit_price_paise: line.unitPricePaise,
+    quantity: line.quantity,
+    gst_rate_bps: line.gstRateBps,
+    notes: line.notes,
+  };
+}
+
+export async function createFloorTableAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const schema = z.object({
+    name: z.string().trim().min(1).max(40),
+    capacity: z.coerce.number().int().min(1).max(50),
+  });
+  const parsed = schema.safeParse({
+    name: formData.get("name"),
+    capacity: formData.get("capacity") ?? 4,
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid table", success: null };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("create_floor_table", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_name: parsed.data.name,
+    p_capacity: parsed.data.capacity,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: `Table "${parsed.data.name}" created.` };
+}
+
+export async function createOrderAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const rawTableId = formData.get("tableId");
+  const rawComboId = formData.get("comboId");
+  const rawItemId = formData.get("itemId");
+  const rawVariantId = formData.get("variantId");
+  const modifierIds = formData
+    .getAll("modifierIds")
+    .filter((v): v is string => typeof v === "string" && v.length > 0);
+  const quantity = Number(formData.get("quantity") ?? 1);
+  const notes = String(formData.get("notes") ?? "");
+  const idempotencyKey = String(formData.get("idempotencyKey") ?? crypto.randomUUID());
+
+  const kind = rawComboId ? "combo" : "item";
+  const resolved = await resolveMenuLineOnServer({
+    tenantId: membership.tenantId,
+    outletId,
+    kind,
+    itemId: rawItemId ? String(rawItemId) : undefined,
+    variantId: rawVariantId ? String(rawVariantId) : undefined,
+    modifierIds,
+    comboId: rawComboId ? String(rawComboId) : undefined,
+    quantity,
+    notes,
+  });
+
+  if (!resolved.ok) return { error: resolved.error, success: null };
+
+  const tableId = rawTableId ? String(rawTableId) : null;
+  const sqlLine = toSqlLine(resolved.line);
+  const requestHash = computeOrderRequestHash({
+    tableId,
+    notes,
+    lines: [sqlLine],
+  });
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("create_order", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_table_id: tableId,
+    p_idempotency_key: idempotencyKey,
+    p_request_hash: requestHash,
+    p_notes: notes,
+    p_lines: [sqlLine],
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Order created." };
+}
+
+export async function addOrderLineAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const rawComboId = formData.get("comboId");
+  const rawItemId = formData.get("itemId");
+  const rawVariantId = formData.get("variantId");
+  const modifierIds = formData
+    .getAll("modifierIds")
+    .filter((v): v is string => typeof v === "string" && v.length > 0);
+  const quantity = Number(formData.get("quantity") ?? 1);
+  const notes = String(formData.get("notes") ?? "");
+
+  const resolved = await resolveMenuLineOnServer({
+    tenantId: membership.tenantId,
+    outletId,
+    kind: rawComboId ? "combo" : "item",
+    itemId: rawItemId ? String(rawItemId) : undefined,
+    variantId: rawVariantId ? String(rawVariantId) : undefined,
+    modifierIds,
+    comboId: rawComboId ? String(rawComboId) : undefined,
+    quantity,
+    notes,
+  });
+
+  if (!resolved.ok) return { error: resolved.error, success: null };
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("add_order_line", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+    p_line: toSqlLine(resolved.line),
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Line added." };
+}
+
+export async function updateOrderLineQtyAction(formData: FormData): Promise<void> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return;
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const lineId = String(formData.get("lineId") ?? "");
+  const quantity = Number(formData.get("quantity") ?? 1);
+
+  const admin = createSupabaseAdminClient();
+  await admin.rpc("update_order_line_qty", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+    p_line_id: lineId,
+    p_quantity: quantity,
+  });
+  revalidatePath("/pos");
+}
+
+export async function removeOrderLineAction(formData: FormData): Promise<void> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return;
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const lineId = String(formData.get("lineId") ?? "");
+
+  const admin = createSupabaseAdminClient();
+  await admin.rpc("remove_order_line", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+    p_line_id: lineId,
+  });
+  revalidatePath("/pos");
+}
+
+export async function transferOrderTableAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const targetTableId = String(formData.get("targetTableId") ?? "");
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("transfer_order_table", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+    p_target_table_id: targetTableId,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Table transferred." };
+}
+
+export async function generateBillAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("generate_bill", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Bill generated." };
+}
+
+export async function applyDiscountAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const billId = String(formData.get("billId") ?? "");
+  const discountPaise = Number(formData.get("discountPaise") ?? 0);
+  const reason = String(formData.get("reason") ?? "");
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("apply_bill_discount", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_bill_id: billId,
+    p_discount_paise: discountPaise,
+    p_reason: reason,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Discount applied." };
+}
+
+export async function recordPaymentAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const billId = String(formData.get("billId") ?? "");
+  const method = String(formData.get("method") ?? "cash");
+  const amountPaise = Number(formData.get("amountPaise") ?? 0);
+  const idempotencyKey = String(formData.get("idempotencyKey") ?? crypto.randomUUID());
+  const requestHash = computeOrderRequestHash({ billId, method, amountPaise });
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("record_payment", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_bill_id: billId,
+    p_method: method,
+    p_amount_paise: amountPaise,
+    p_idempotency_key: idempotencyKey,
+    p_request_hash: requestHash,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Payment recorded." };
+}
+
+export async function voidOrderOrBillAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const orderId = String(formData.get("orderId") ?? "");
+  const reason = String(formData.get("reason") ?? "");
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("void_order_or_bill", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_order_id: orderId,
+    p_reason: reason,
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  return { error: null, success: "Order voided." };
+}
