@@ -262,6 +262,20 @@ export async function createFloorTableAction(
   return { error: null, success: `Table "${parsed.data.name}" created.` };
 }
 
+const optionalUuid = z.preprocess(
+  (v) => (v === "" || v === null || v === undefined ? undefined : v),
+  z.string().uuid().optional()
+);
+
+const orderLineInputSchema = z.object({
+  comboId: optionalUuid,
+  itemId: optionalUuid,
+  variantId: optionalUuid,
+  modifierIds: z.array(z.string().uuid()),
+  quantity: z.coerce.number().int().min(1, "Quantity must be at least 1"),
+  notes: z.string().trim().max(300).default(""),
+});
+
 export async function createOrderAction(
   _prev: PosActionState,
   formData: FormData
@@ -270,37 +284,50 @@ export async function createOrderAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const rawTableId = formData.get("tableId");
-  const rawComboId = formData.get("comboId");
-  const rawItemId = formData.get("itemId");
-  const rawVariantId = formData.get("variantId");
-  const modifierIds = formData
-    .getAll("modifierIds")
-    .filter((v): v is string => typeof v === "string" && v.length > 0);
-  const quantity = Number(formData.get("quantity") ?? 1);
-  const notes = String(formData.get("notes") ?? "");
-  const idempotencyKey = String(formData.get("idempotencyKey") ?? crypto.randomUUID());
+  const parsed = orderLineInputSchema
+    .extend({
+      tableId: optionalUuid,
+      idempotencyKey: z.string().min(1),
+    })
+    .safeParse({
+      tableId: formData.get("tableId"),
+      comboId: formData.get("comboId"),
+      itemId: formData.get("itemId"),
+      variantId: formData.get("variantId"),
+      modifierIds: formData
+        .getAll("modifierIds")
+        .filter((v): v is string => typeof v === "string" && v.length > 0),
+      quantity: formData.get("quantity") ?? 1,
+      notes: formData.get("notes") ?? "",
+      idempotencyKey: formData.get("idempotencyKey") ?? crypto.randomUUID(),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid order input",
+      success: null,
+    };
+  }
 
-  const kind = rawComboId ? "combo" : "item";
+  const kind = parsed.data.comboId ? "combo" : "item";
   const resolved = await resolveMenuLineOnServer({
     tenantId: membership.tenantId,
     outletId,
     kind,
-    itemId: rawItemId ? String(rawItemId) : undefined,
-    variantId: rawVariantId ? String(rawVariantId) : undefined,
-    modifierIds,
-    comboId: rawComboId ? String(rawComboId) : undefined,
-    quantity,
-    notes,
+    itemId: parsed.data.itemId,
+    variantId: parsed.data.variantId,
+    modifierIds: parsed.data.modifierIds,
+    comboId: parsed.data.comboId,
+    quantity: parsed.data.quantity,
+    notes: parsed.data.notes,
   });
 
   if (!resolved.ok) return { error: resolved.error, success: null };
 
-  const tableId = rawTableId ? String(rawTableId) : null;
+  const tableId = parsed.data.tableId ?? null;
   const sqlLine = toSqlLine(resolved.line);
   const requestHash = computeOrderRequestHash({
     tableId,
-    notes,
+    notes: parsed.data.notes,
     lines: [sqlLine],
   });
 
@@ -310,9 +337,9 @@ export async function createOrderAction(
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
     p_table_id: tableId,
-    p_idempotency_key: idempotencyKey,
+    p_idempotency_key: parsed.data.idempotencyKey,
     p_request_hash: requestHash,
-    p_notes: notes,
+    p_notes: parsed.data.notes,
     p_lines: [sqlLine],
   });
   if (error) return { error: error.message, success: null };
@@ -329,26 +356,36 @@ export async function addOrderLineAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
-  const rawComboId = formData.get("comboId");
-  const rawItemId = formData.get("itemId");
-  const rawVariantId = formData.get("variantId");
-  const modifierIds = formData
-    .getAll("modifierIds")
-    .filter((v): v is string => typeof v === "string" && v.length > 0);
-  const quantity = Number(formData.get("quantity") ?? 1);
-  const notes = String(formData.get("notes") ?? "");
+  const parsed = orderLineInputSchema
+    .extend({ orderId: z.string().uuid("Valid order is required") })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      comboId: formData.get("comboId"),
+      itemId: formData.get("itemId"),
+      variantId: formData.get("variantId"),
+      modifierIds: formData
+        .getAll("modifierIds")
+        .filter((v): v is string => typeof v === "string" && v.length > 0),
+      quantity: formData.get("quantity") ?? 1,
+      notes: formData.get("notes") ?? "",
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid line input",
+      success: null,
+    };
+  }
 
   const resolved = await resolveMenuLineOnServer({
     tenantId: membership.tenantId,
     outletId,
-    kind: rawComboId ? "combo" : "item",
-    itemId: rawItemId ? String(rawItemId) : undefined,
-    variantId: rawVariantId ? String(rawVariantId) : undefined,
-    modifierIds,
-    comboId: rawComboId ? String(rawComboId) : undefined,
-    quantity,
-    notes,
+    kind: parsed.data.comboId ? "combo" : "item",
+    itemId: parsed.data.itemId,
+    variantId: parsed.data.variantId,
+    modifierIds: parsed.data.modifierIds,
+    comboId: parsed.data.comboId,
+    quantity: parsed.data.quantity,
+    notes: parsed.data.notes,
   });
 
   if (!resolved.ok) return { error: resolved.error, success: null };
@@ -358,7 +395,7 @@ export async function addOrderLineAction(
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
+    p_order_id: parsed.data.orderId,
     p_line: toSqlLine(resolved.line),
   });
   if (error) return { error: error.message, success: null };
@@ -367,44 +404,83 @@ export async function addOrderLineAction(
   return { error: null, success: "Line added." };
 }
 
-export async function updateOrderLineQtyAction(formData: FormData): Promise<void> {
+export async function updateOrderLineQtyAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
   const membership = await requireRouteAccess("/pos");
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
-  if (!outletId) return;
+  if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
-  const lineId = String(formData.get("lineId") ?? "");
-  const quantity = Number(formData.get("quantity") ?? 1);
+  const parsed = z
+    .object({
+      orderId: z.string().uuid("Valid order is required"),
+      lineId: z.string().uuid("Valid line is required"),
+      quantity: z.coerce.number().int().min(1, "Quantity must be at least 1"),
+    })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      lineId: formData.get("lineId"),
+      quantity: formData.get("quantity"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid quantity",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
-  await admin.rpc("update_order_line_qty", {
+  const { error } = await admin.rpc("update_order_line_qty", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
-    p_line_id: lineId,
-    p_quantity: quantity,
+    p_order_id: parsed.data.orderId,
+    p_line_id: parsed.data.lineId,
+    p_quantity: parsed.data.quantity,
   });
+  if (error) return { error: error.message, success: null };
+
   revalidatePath("/pos");
+  return { error: null, success: "Quantity updated." };
 }
 
-export async function removeOrderLineAction(formData: FormData): Promise<void> {
+export async function removeOrderLineAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
   const membership = await requireRouteAccess("/pos");
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
-  if (!outletId) return;
+  if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
-  const lineId = String(formData.get("lineId") ?? "");
+  const parsed = z
+    .object({
+      orderId: z.string().uuid("Valid order is required"),
+      lineId: z.string().uuid("Valid line is required"),
+    })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      lineId: formData.get("lineId"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid line",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
-  await admin.rpc("remove_order_line", {
+  const { error } = await admin.rpc("remove_order_line", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
-    p_line_id: lineId,
+    p_order_id: parsed.data.orderId,
+    p_line_id: parsed.data.lineId,
   });
+  if (error) return { error: error.message, success: null };
+
   revalidatePath("/pos");
+  return { error: null, success: "Line removed." };
 }
 
 export async function transferOrderTableAction(
@@ -415,16 +491,29 @@ export async function transferOrderTableAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
-  const targetTableId = String(formData.get("targetTableId") ?? "");
+  const parsed = z
+    .object({
+      orderId: z.string().uuid("Valid order is required"),
+      targetTableId: z.string().uuid("Valid target table is required"),
+    })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      targetTableId: formData.get("targetTableId"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid table transfer",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("transfer_order_table", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
-    p_target_table_id: targetTableId,
+    p_order_id: parsed.data.orderId,
+    p_target_table_id: parsed.data.targetTableId,
   });
   if (error) return { error: error.message, success: null };
 
@@ -440,13 +529,22 @@ export async function generateBillAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
+  const parsed = z
+    .object({ orderId: z.string().uuid("Valid order is required") })
+    .safeParse({ orderId: formData.get("orderId") });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid order",
+      success: null,
+    };
+  }
+
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("generate_bill", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
+    p_order_id: parsed.data.orderId,
   });
   if (error) return { error: error.message, success: null };
 
@@ -462,18 +560,35 @@ export async function applyDiscountAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const billId = String(formData.get("billId") ?? "");
-  const discountPaise = Number(formData.get("discountPaise") ?? 0);
-  const reason = String(formData.get("reason") ?? "");
+  const parsed = z
+    .object({
+      billId: z.string().uuid("Valid bill is required"),
+      discountPaise: z.coerce
+        .number()
+        .int()
+        .min(0, "Discount must be 0 or greater"),
+      reason: z.string().trim().min(1, "Discount reason is required").max(300),
+    })
+    .safeParse({
+      billId: formData.get("billId"),
+      discountPaise: formData.get("discountPaise"),
+      reason: formData.get("reason"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid discount",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("apply_bill_discount", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_bill_id: billId,
-    p_discount_paise: discountPaise,
-    p_reason: reason,
+    p_bill_id: parsed.data.billId,
+    p_discount_paise: parsed.data.discountPaise,
+    p_reason: parsed.data.reason,
   });
   if (error) return { error: error.message, success: null };
 
@@ -489,21 +604,44 @@ export async function recordPaymentAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const billId = String(formData.get("billId") ?? "");
-  const method = String(formData.get("method") ?? "cash");
-  const amountPaise = Number(formData.get("amountPaise") ?? 0);
-  const idempotencyKey = String(formData.get("idempotencyKey") ?? crypto.randomUUID());
-  const requestHash = computeOrderRequestHash({ billId, method, amountPaise });
+  const parsed = z
+    .object({
+      billId: z.string().uuid("Valid bill is required"),
+      method: z.enum(["cash", "upi", "card"]),
+      amountPaise: z.coerce
+        .number()
+        .int()
+        .min(1, "Payment amount must be at least 1 paise"),
+      idempotencyKey: z.string().min(1),
+    })
+    .safeParse({
+      billId: formData.get("billId"),
+      method: formData.get("method") ?? "cash",
+      amountPaise: formData.get("amountPaise"),
+      idempotencyKey: formData.get("idempotencyKey") ?? crypto.randomUUID(),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid payment",
+      success: null,
+    };
+  }
+
+  const requestHash = computeOrderRequestHash({
+    billId: parsed.data.billId,
+    method: parsed.data.method,
+    amountPaise: parsed.data.amountPaise,
+  });
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("record_payment", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_bill_id: billId,
-    p_method: method,
-    p_amount_paise: amountPaise,
-    p_idempotency_key: idempotencyKey,
+    p_bill_id: parsed.data.billId,
+    p_method: parsed.data.method,
+    p_amount_paise: parsed.data.amountPaise,
+    p_idempotency_key: parsed.data.idempotencyKey,
     p_request_hash: requestHash,
   });
   if (error) return { error: error.message, success: null };
@@ -520,16 +658,29 @@ export async function voidOrderOrBillAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
-  const reason = String(formData.get("reason") ?? "");
+  const parsed = z
+    .object({
+      orderId: z.string().uuid("Valid order is required"),
+      reason: z.string().trim().min(1, "Void reason is required").max(300),
+    })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      reason: formData.get("reason"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid void request",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("void_order_or_bill", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
-    p_reason: reason,
+    p_order_id: parsed.data.orderId,
+    p_reason: parsed.data.reason,
   });
   if (error) return { error: error.message, success: null };
 
@@ -545,19 +696,34 @@ export async function sendToKitchenAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderId = String(formData.get("orderId") ?? "");
-  const idempotencyKey = String(
-    formData.get("idempotencyKey") ?? crypto.randomUUID()
-  );
-  const requestHash = computeOrderRequestHash({ orderId, outletId });
+  const parsed = z
+    .object({
+      orderId: z.string().uuid("Valid order is required"),
+      idempotencyKey: z.string().min(1),
+    })
+    .safeParse({
+      orderId: formData.get("orderId"),
+      idempotencyKey: formData.get("idempotencyKey") ?? crypto.randomUUID(),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid send-to-kitchen request",
+      success: null,
+    };
+  }
+
+  const requestHash = computeOrderRequestHash({
+    orderId: parsed.data.orderId,
+    outletId,
+  });
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("send_to_kitchen", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_id: orderId,
-    p_idempotency_key: idempotencyKey,
+    p_order_id: parsed.data.orderId,
+    p_idempotency_key: parsed.data.idempotencyKey,
     p_request_hash: requestHash,
     p_line_stations: [],
   });
@@ -576,16 +742,29 @@ export async function cancelKotLineAction(
   const outletId = await resolveOutletId(membership, formData.get("outletId"));
   if (!outletId) return { error: "Valid outlet is required", success: null };
 
-  const orderLineId = String(formData.get("orderLineId") ?? "");
-  const reason = String(formData.get("reason") ?? "");
+  const parsed = z
+    .object({
+      orderLineId: z.string().uuid("Valid order line is required"),
+      reason: z.string().trim().min(1, "Cancel reason is required").max(300),
+    })
+    .safeParse({
+      orderLineId: formData.get("orderLineId"),
+      reason: formData.get("reason"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid cancel request",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("cancel_kot_line", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
     p_outlet_id: outletId,
-    p_order_line_id: orderLineId,
-    p_reason: reason,
+    p_order_line_id: parsed.data.orderLineId,
+    p_reason: parsed.data.reason,
   });
   if (error) return { error: error.message, success: null };
 

@@ -199,6 +199,14 @@ export function PosWorkspace(props: PosWorkspaceProps) {
     addOrderLineAction,
     initialState
   );
+  const [qtyState, qtyAction, qtyPending] = useActionState(
+    updateOrderLineQtyAction,
+    initialState
+  );
+  const [removeState, removeAction, removePending] = useActionState(
+    removeOrderLineAction,
+    initialState
+  );
   const [transferState, transferAction, transferPending] = useActionState(
     transferOrderTableAction,
     initialState
@@ -297,6 +305,8 @@ export function PosWorkspace(props: PosWorkspaceProps) {
       <div>
         <h2>Active Orders &amp; Bills ({props.orders.length})</h2>
         <StatusBanner state={lineState} />
+        <StatusBanner state={qtyState} />
+        <StatusBanner state={removeState} />
         <StatusBanner state={transferState} />
         <StatusBanner state={billState} />
         <StatusBanner state={discountState} />
@@ -345,7 +355,7 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                     line.status === "active" &&
                     !line.kot_sent_at ? (
                       <>
-                        <form action={updateOrderLineQtyAction}>
+                        <form action={qtyAction}>
                           <input
                             type="hidden"
                             name="outletId"
@@ -363,9 +373,11 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                             min={1}
                             defaultValue={line.quantity}
                           />
-                          <button type="submit">Update Qty</button>
+                          <button type="submit" disabled={qtyPending}>
+                            Update Qty
+                          </button>
                         </form>
-                        <form action={removeOrderLineAction}>
+                        <form action={removeAction}>
                           <input
                             type="hidden"
                             name="outletId"
@@ -377,7 +389,9 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                             value={order.id}
                           />
                           <input type="hidden" name="lineId" value={line.id} />
-                          <button type="submit">Remove</button>
+                          <button type="submit" disabled={removePending}>
+                            Remove
+                          </button>
                         </form>
                       </>
                     ) : null}

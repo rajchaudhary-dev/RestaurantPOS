@@ -15,25 +15,35 @@ export async function createKitchenStationAction(
   formData: FormData
 ): Promise<AdminKitchenState> {
   const membership = await requireRouteAccess("/admin");
-  const outletId = String(formData.get("outletId") ?? "");
-  const name = String(formData.get("name") ?? "").trim();
+  const parsed = z
+    .object({
+      outletId: z.string().uuid("Valid outlet is required"),
+      name: z.string().trim().min(1, "Station name is required").max(80),
+    })
+    .safeParse({
+      outletId: formData.get("outletId"),
+      name: formData.get("name"),
+    });
 
-  if (!outletId || !name) {
-    return { error: "Outlet and station name are required.", success: null };
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid station input",
+      success: null,
+    };
   }
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("create_kitchen_station", {
     p_actor_id: membership.userId,
     p_tenant_id: membership.tenantId,
-    p_outlet_id: outletId,
-    p_name: name,
+    p_outlet_id: parsed.data.outletId,
+    p_name: parsed.data.name,
   });
   if (error) return { error: error.message, success: null };
 
   revalidatePath("/admin/kitchen");
   revalidatePath("/kitchen");
-  return { error: null, success: `Station "${name}" created.` };
+  return { error: null, success: `Station "${parsed.data.name}" created.` };
 }
 
 export async function renameKitchenStationAction(
