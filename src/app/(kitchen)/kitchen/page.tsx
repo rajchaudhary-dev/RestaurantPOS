@@ -46,7 +46,7 @@ export default async function KitchenPage({
           kots={data.kots}
           kotLines={data.kotLines}
           tables={data.tables}
-          orders={data.orders ?? []}
+          orders={data.orders}
         />
       ) : (
         <p>No outlet assigned.</p>

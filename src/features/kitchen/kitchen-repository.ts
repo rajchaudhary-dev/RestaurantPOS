@@ -9,7 +9,7 @@ export async function getKitchenOutlets() {
 
 export async function getKitchenDisplayData(outletId: string | null) {
   if (!outletId) {
-    return { stations: [], kots: [], kotLines: [], tables: [] };
+    return { stations: [], kots: [], kotLines: [], tables: [], orders: [] };
   }
 
   const supabase = await createSupabaseServerClient();
