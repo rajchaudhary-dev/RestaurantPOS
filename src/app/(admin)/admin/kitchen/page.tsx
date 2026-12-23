@@ -8,7 +8,7 @@ import { requireRouteAccess } from "@/shared/auth/session";
 import { createSupabaseServerClient } from "@/shared/supabase/server";
 
 export default async function AdminKitchenPage() {
-  await requireRouteAccess("/admin");
+  const membership = await requireRouteAccess("/admin");
   const supabase = await createSupabaseServerClient();
 
   const [outletsRes, stationsRes, itemsRes, assignmentsRes] = await Promise.all([
@@ -23,7 +23,11 @@ export default async function AdminKitchenPage() {
       .select("outlet_id, item_id, station_id"),
   ]);
 
-  const outlets = outletsRes.data ?? [];
+  const allOutlets = outletsRes.data ?? [];
+  const outlets =
+    membership.role === "owner"
+      ? allOutlets
+      : allOutlets.filter((o) => o.id === membership.outletId);
   const stations = stationsRes.data ?? [];
   const items = itemsRes.data ?? [];
   const assignments = assignmentsRes.data ?? [];

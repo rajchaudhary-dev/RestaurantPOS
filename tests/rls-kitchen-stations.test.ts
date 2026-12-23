@@ -31,6 +31,7 @@ describe("RLS & RPC kitchen_stations and item_station_assignments", () => {
   let kitchenA1Client: SupabaseClient;
 
   let ownerAId = "";
+  let managerA1Id = "";
   let kitchenA1Id = "";
   const userIds: string[] = [];
 
@@ -69,12 +70,14 @@ describe("RLS & RPC kitchen_stations and item_station_assignments", () => {
       return { id: res.data.user.id, client };
     };
 
-    const [uOwner, uKitchen] = await Promise.all([
+    const [uOwner, uManager, uKitchen] = await Promise.all([
       createUser("owner"),
+      createUser("manager"),
       createUser("kitchen"),
     ]);
     ownerAId = uOwner.id;
     ownerAClient = uOwner.client;
+    managerA1Id = uManager.id;
     kitchenA1Id = uKitchen.id;
     kitchenA1Client = uKitchen.client;
 
@@ -85,6 +88,7 @@ describe("RLS & RPC kitchen_stations and item_station_assignments", () => {
     ]);
     await adminClient.from("tenant_members").insert([
       { tenant_id: tenantAId, user_id: ownerAId, role: "owner", outlet_id: null },
+      { tenant_id: tenantAId, user_id: managerA1Id, role: "manager", outlet_id: outletA1Id },
       { tenant_id: tenantAId, user_id: kitchenA1Id, role: "kitchen", outlet_id: outletA1Id },
     ]);
     await adminClient.from("menu_categories").insert({
@@ -172,5 +176,38 @@ describe("RLS & RPC kitchen_stations and item_station_assignments", () => {
       .from("kitchen_stations")
       .select("outlet_id");
     expect(kitchenStations?.every((s) => s.outlet_id === outletA1Id)).toBe(true);
+
+    const { data: a2Stations } = await adminClient
+      .from("kitchen_stations")
+      .select("id")
+      .eq("outlet_id", outletA2Id)
+      .limit(1);
+    const a2StationId = a2Stations![0]!.id;
+
+    const mgrCreateOther = await adminClient.rpc("create_kitchen_station", {
+      p_actor_id: managerA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA2Id,
+      p_name: "Cross-Outlet Grill",
+    });
+    expect(mgrCreateOther.error).not.toBeNull();
+
+    const mgrRenameOther = await adminClient.rpc("rename_kitchen_station", {
+      p_actor_id: managerA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA2Id,
+      p_station_id: a2StationId,
+      p_name: "Hijacked",
+    });
+    expect(mgrRenameOther.error).not.toBeNull();
+
+    const mgrAssignOther = await adminClient.rpc("assign_item_station", {
+      p_actor_id: managerA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA2Id,
+      p_item_id: itemAId,
+      p_station_id: a2StationId,
+    });
+    expect(mgrAssignOther.error).not.toBeNull();
   });
 });

@@ -2,12 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireRouteAccess } from "@/shared/auth/session";
+import { requireRouteAccess, type CurrentMembership } from "@/shared/auth/session";
 import { createSupabaseAdminClient } from "@/shared/supabase/admin";
 
 export interface AdminKitchenState {
   error: string | null;
   success: string | null;
+}
+
+function canManageOutlet(
+  membership: CurrentMembership,
+  outletId: string
+): boolean {
+  return membership.role === "owner" || membership.outletId === outletId;
 }
 
 export async function createKitchenStationAction(
@@ -28,6 +35,12 @@ export async function createKitchenStationAction(
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0]?.message ?? "Invalid station input",
+      success: null,
+    };
+  }
+  if (!canManageOutlet(membership, parsed.data.outletId)) {
+    return {
+      error: "You can only manage stations for your assigned outlet.",
       success: null,
     };
   }
@@ -64,6 +77,12 @@ export async function renameKitchenStationAction(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input", success: null };
   }
+  if (!canManageOutlet(membership, parsed.data.outletId)) {
+    return {
+      error: "You can only manage stations for your assigned outlet.",
+      success: null,
+    };
+  }
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.rpc("rename_kitchen_station", {
@@ -97,6 +116,12 @@ export async function assignItemStationAction(
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid assignment", success: null };
+  }
+  if (!canManageOutlet(membership, parsed.data.outletId)) {
+    return {
+      error: "You can only manage stations for your assigned outlet.",
+      success: null,
+    };
   }
 
   const admin = createSupabaseAdminClient();
