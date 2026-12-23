@@ -37,6 +37,18 @@ function getElapsedMinutes(createdAt: string, nowMs: number): number {
   return Math.max(0, Math.floor((nowMs - Date.parse(createdAt)) / 60000));
 }
 
+function formatModifierNames(modifiers: unknown): string {
+  if (!Array.isArray(modifiers)) return "";
+  return modifiers
+    .map((m) =>
+      m && typeof m === "object" && "name" in m && typeof m.name === "string"
+        ? m.name
+        : ""
+    )
+    .filter(Boolean)
+    .join(", ");
+}
+
 function getTimerColor(minutes: number): string {
   if (minutes >= 20) return "#dc2626";
   if (minutes >= 10) return "#d97706";
@@ -145,21 +157,27 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
               </header>
 
               <ul>
-                {lines.map((line) => (
-                  <li key={line.id}>
-                    {line.quantity} × {line.name_snapshot}
-                    {line.variant_name_snapshot
-                      ? ` (${line.variant_name_snapshot})`
-                      : ""}
-                    {line.notes ? ` — "${line.notes}"` : ""}
-                    {line.status === "cancelled" ? (
-                      <strong>
-                        {" "}
-                        [CANCELLED: {line.cancel_reason ?? "Cancelled"}]
-                      </strong>
-                    ) : null}
-                  </li>
-                ))}
+                {lines.map((line) => {
+                  const modifierText = formatModifierNames(
+                    line.modifiers_snapshot
+                  );
+                  return (
+                    <li key={line.id}>
+                      {line.quantity} × {line.name_snapshot}
+                      {line.variant_name_snapshot
+                        ? ` (${line.variant_name_snapshot})`
+                        : ""}
+                      {modifierText ? ` [${modifierText}]` : ""}
+                      {line.notes ? ` — "${line.notes}"` : ""}
+                      {line.status === "cancelled" ? (
+                        <strong>
+                          {" "}
+                          [CANCELLED: {line.cancel_reason ?? "Cancelled"}]
+                        </strong>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
 
               {kot.status === "new" ? (
