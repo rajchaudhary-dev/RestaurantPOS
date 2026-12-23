@@ -60,13 +60,13 @@ async function resolveMenuLineOnServer(input: {
 
     const { data: comboItems } = await supabase
       .from("combo_items")
-      .select("item_id, variant_id")
+      .select("item_id, variant_id, quantity")
       .eq("combo_id", combo.id);
     const itemIds = (comboItems ?? []).map((ci) => ci.item_id);
 
     const [itemsRes, variantsRes, overridesRes] = await Promise.all([
-      supabase.from("menu_items").select("id, is_available").in("id", itemIds),
-      supabase.from("menu_variants").select("item_id").in("item_id", itemIds),
+      supabase.from("menu_items").select("id, name, is_available").in("id", itemIds),
+      supabase.from("menu_variants").select("id, item_id, name").in("item_id", itemIds),
       supabase
         .from("outlet_item_overrides")
         .select("item_id, is_available")
@@ -75,6 +75,7 @@ async function resolveMenuLineOnServer(input: {
     ]);
 
     const itemMap = new Map((itemsRes.data ?? []).map((i) => [i.id, i]));
+    const variantMap = new Map((variantsRes.data ?? []).map((v) => [v.id, v]));
     const itemsWithVariants = new Set((variantsRes.data ?? []).map((v) => v.item_id));
     const ovMap = new Map((overridesRes.data ?? []).map((o) => [o.item_id, o]));
 
@@ -88,8 +89,11 @@ async function resolveMenuLineOnServer(input: {
       },
       constituents: (comboItems ?? []).map((ci) => ({
         itemId: ci.item_id,
+        name: itemMap.get(ci.item_id)?.name ?? ci.item_id,
         variantId: ci.variant_id,
+        variantName: ci.variant_id ? variantMap.get(ci.variant_id)?.name ?? null : null,
         itemHasVariants: itemsWithVariants.has(ci.item_id),
+        quantity: ci.quantity,
         baseAvailable: itemMap.get(ci.item_id)?.is_available ?? false,
         overrideAvailable: ovMap.get(ci.item_id)?.is_available,
       })),
@@ -210,6 +214,12 @@ function toSqlLine(line: OrderLineSnapshot) {
       id: m.id,
       name: m.name,
       price_delta_paise: m.priceDeltaPaise,
+    })),
+    combo_components_snapshot: (line.comboComponentsSnapshot ?? []).map((c) => ({
+      item_id: c.itemId,
+      name: c.name,
+      variant_name: c.variantName,
+      quantity: c.quantity,
     })),
     unit_price_paise: line.unitPricePaise,
     quantity: line.quantity,

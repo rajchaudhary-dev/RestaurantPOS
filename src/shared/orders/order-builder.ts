@@ -15,6 +15,13 @@ export interface ModifierSnapshot {
   priceDeltaPaise: number;
 }
 
+export interface ComboComponentSnapshot {
+  itemId: string;
+  name: string;
+  variantName: string | null;
+  quantity: number;
+}
+
 export interface OrderLineSnapshot {
   itemId: string | null;
   variantId: string | null;
@@ -22,6 +29,7 @@ export interface OrderLineSnapshot {
   nameSnapshot: string;
   variantNameSnapshot: string | null;
   modifiersSnapshot: ModifierSnapshot[];
+  comboComponentsSnapshot?: ComboComponentSnapshot[];
   unitPricePaise: number;
   quantity: number;
   gstRateBps: number;
@@ -123,8 +131,11 @@ export function buildComboOrderLine(input: {
   };
   constituents: readonly {
     itemId: string;
+    name?: string;
     variantId: string | null;
+    variantName?: string | null;
     itemHasVariants: boolean;
+    quantity?: number;
     baseAvailable: boolean;
     overrideAvailable?: boolean;
   }[];
@@ -165,6 +176,12 @@ export function buildComboOrderLine(input: {
       nameSnapshot: input.combo.name,
       variantNameSnapshot: null,
       modifiersSnapshot: [],
+      comboComponentsSnapshot: input.constituents.map((c) => ({
+        itemId: c.itemId,
+        name: c.name ?? c.itemId,
+        variantName: c.variantName ?? null,
+        quantity: c.quantity ?? 1,
+      })),
       unitPricePaise: input.combo.pricePaise,
       quantity: input.quantity,
       gstRateBps: input.combo.gstRateBps,

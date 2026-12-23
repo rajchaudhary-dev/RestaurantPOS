@@ -130,6 +130,15 @@ describe("RLS & RPC payments, discounts, voids, audit_logs, and payment concurre
       p_notes: "",
       p_lines: line,
     });
+    await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: cashierA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: o1.data.id,
+      p_idempotency_key: "pay-kot-1",
+      p_request_hash: "pkh-1",
+      p_line_stations: [],
+    });
     const b1 = await adminClient.rpc("generate_bill", {
       p_actor_id: cashierA1Id,
       p_tenant_id: tenantAId,
@@ -149,6 +158,15 @@ describe("RLS & RPC payments, discounts, voids, audit_logs, and payment concurre
       p_lines: line,
     });
     order2Id = o2.data.id;
+    await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: cashierA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: order2Id,
+      p_idempotency_key: "pay-kot-2",
+      p_request_hash: "pkh-2",
+      p_line_stations: [],
+    });
     const b2 = await adminClient.rpc("generate_bill", {
       p_actor_id: cashierA1Id,
       p_tenant_id: tenantAId,

@@ -97,6 +97,16 @@ describe("RLS & RPC bills, sequential bill numbers, and concurrency", () => {
         ],
       });
       if (ord.error) throw ord.error;
+      const kotRes = await adminClient.rpc("send_to_kitchen", {
+        p_actor_id: ownerAId,
+        p_tenant_id: tenantAId,
+        p_outlet_id: outletA1Id,
+        p_order_id: ord.data.id,
+        p_idempotency_key: `bill-kot-${i}`,
+        p_request_hash: `kh-${i}`,
+        p_line_stations: [],
+      });
+      if (kotRes.error) throw kotRes.error;
       orderIds.push(ord.data.id);
     }
   });

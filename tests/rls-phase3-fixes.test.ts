@@ -153,6 +153,16 @@ describe("Phase 3 fixes (0013_phase3_fixes.sql)", () => {
     });
     expect(zeroOrd.error).toBeNull();
 
+    await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: zeroOrd.data.id,
+      p_idempotency_key: "zero-kot-1",
+      p_request_hash: "zkh-1",
+      p_line_stations: [],
+    });
+
     const zeroBill = await adminClient.rpc("generate_bill", {
       p_actor_id: ownerAId,
       p_tenant_id: tenantAId,
@@ -247,6 +257,16 @@ describe("Phase 3 fixes (0013_phase3_fixes.sql)", () => {
     expect(o1.error).toBeNull();
     expect(o2.error).toBeNull();
     expect(o1.data.id).toBe(o2.data.id);
+
+    await adminClient.rpc("send_to_kitchen", {
+      p_actor_id: ownerAId,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_order_id: o1.data.id,
+      p_idempotency_key: "sim-kot-1",
+      p_request_hash: "skh-1",
+      p_line_stations: [],
+    });
 
     const bill = await adminClient.rpc("generate_bill", {
       p_actor_id: ownerAId,
