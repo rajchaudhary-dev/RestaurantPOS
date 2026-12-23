@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { formatPaise } from "@/shared/menu/schemas";
 import {
   addOrderLineAction,
@@ -100,6 +100,89 @@ function StatusBanner({ state }: { state: PosActionState }) {
   );
 }
 
+function OrderLineFields({
+  items,
+  combos,
+}: {
+  items: PosMenuItem[];
+  combos: PosCombo[];
+}) {
+  const uid = useId();
+  const [selectedItemId, setSelectedItemId] = useState(items[0]?.id ?? "");
+  const selectedItem = items.find((i) => i.id === selectedItemId);
+
+  return (
+    <>
+      <label htmlFor={`${uid}-item`}>Item</label>
+      <select
+        id={`${uid}-item`}
+        name="itemId"
+        value={selectedItemId}
+        onChange={(e) => setSelectedItemId(e.target.value)}
+      >
+        {items.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name} ({formatPaise(item.effectivePricePaise)})
+          </option>
+        ))}
+      </select>
+
+      {selectedItem && selectedItem.variants.length > 0 ? (
+        <>
+          <label htmlFor={`${uid}-var`}>Variant</label>
+          <select id={`${uid}-var`} name="variantId" required>
+            {selectedItem.variants.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} ({formatPaise(v.effectivePricePaise)})
+              </option>
+            ))}
+          </select>
+        </>
+      ) : null}
+
+      {selectedItem?.modifierGroups.map((g) => (
+        <fieldset key={g.id}>
+          <legend>
+            {g.name} (min {g.min_select}, max {g.max_select})
+          </legend>
+          {g.modifiers.map((m) => (
+            <label key={m.id}>
+              <input type="checkbox" name="modifierIds" value={m.id} />
+              {m.name} (+{formatPaise(m.price_delta_paise)})
+            </label>
+          ))}
+        </fieldset>
+      ))}
+
+      {combos.length > 0 ? (
+        <>
+          <label htmlFor={`${uid}-combo`}>Or Combo</label>
+          <select id={`${uid}-combo`} name="comboId" defaultValue="">
+            <option value="">None (use item above)</option>
+            {combos.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({formatPaise(c.price_paise)})
+              </option>
+            ))}
+          </select>
+        </>
+      ) : null}
+
+      <label htmlFor={`${uid}-qty`}>Qty</label>
+      <input
+        id={`${uid}-qty`}
+        name="quantity"
+        type="number"
+        min={1}
+        defaultValue={1}
+        required
+      />
+      <label htmlFor={`${uid}-notes`}>Notes</label>
+      <input id={`${uid}-notes`} name="notes" />
+    </>
+  );
+}
+
 export function PosWorkspace(props: PosWorkspaceProps) {
   const canManage = props.role === "owner" || props.role === "manager";
   const canTakePayment = canManage || props.role === "cashier";
@@ -145,14 +228,10 @@ export function PosWorkspace(props: PosWorkspaceProps) {
     initialState
   );
 
-  const [selectedItemId, setSelectedItemId] = useState(
-    props.items[0]?.id ?? ""
-  );
   const [orderKey, setOrderKey] = useState(() => crypto.randomUUID());
   const [payKey, setPayKey] = useState(() => crypto.randomUUID());
   const [kotKey, setKotKey] = useState(() => crypto.randomUUID());
 
-  const selectedItem = props.items.find((i) => i.id === selectedItemId);
   const availableTables = props.tables.filter((t) => t.status === "available");
 
   return (
@@ -207,72 +286,7 @@ export function PosWorkspace(props: PosWorkspaceProps) {
             ))}
           </select>
 
-          <label htmlFor="ord-item">Item</label>
-          <select
-            id="ord-item"
-            name="itemId"
-            value={selectedItemId}
-            onChange={(e) => setSelectedItemId(e.target.value)}
-          >
-            {props.items.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name} ({formatPaise(item.effectivePricePaise)})
-              </option>
-            ))}
-          </select>
-
-          {selectedItem && selectedItem.variants.length > 0 ? (
-            <>
-              <label htmlFor="ord-var">Variant</label>
-              <select id="ord-var" name="variantId" required>
-                {selectedItem.variants.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} ({formatPaise(v.effectivePricePaise)})
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : null}
-
-          {selectedItem?.modifierGroups.map((g) => (
-            <fieldset key={g.id}>
-              <legend>
-                {g.name} (min {g.min_select}, max {g.max_select})
-              </legend>
-              {g.modifiers.map((m) => (
-                <label key={m.id}>
-                  <input type="checkbox" name="modifierIds" value={m.id} />
-                  {m.name} (+{formatPaise(m.price_delta_paise)})
-                </label>
-              ))}
-            </fieldset>
-          ))}
-
-          {props.combos.length > 0 ? (
-            <>
-              <label htmlFor="ord-combo">Or Combo</label>
-              <select id="ord-combo" name="comboId" defaultValue="">
-                <option value="">None (use item above)</option>
-                {props.combos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({formatPaise(c.price_paise)})
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : null}
-
-          <label htmlFor="ord-qty">Qty</label>
-          <input
-            id="ord-qty"
-            name="quantity"
-            type="number"
-            min={1}
-            defaultValue={1}
-            required
-          />
-          <label htmlFor="ord-notes">Notes</label>
-          <input id="ord-notes" name="notes" />
+          <OrderLineFields items={props.items} combos={props.combos} />
           <StatusBanner state={orderState} />
           <button type="submit" disabled={orderPending}>
             Create Order
@@ -405,20 +419,7 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                       value={props.outletId}
                     />
                     <input type="hidden" name="orderId" value={order.id} />
-                    <select name="itemId" defaultValue={props.items[0]?.id ?? ""}>
-                      {props.items.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      name="quantity"
-                      type="number"
-                      min={1}
-                      defaultValue={1}
-                      required
-                    />
+                    <OrderLineFields items={props.items} combos={props.combos} />
                     <button type="submit" disabled={linePending}>
                       Add Line
                     </button>
