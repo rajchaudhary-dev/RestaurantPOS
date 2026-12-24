@@ -14,7 +14,7 @@ export function SignupForm() {
   );
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="rp-form">
       <div className="rp-field">
         <label htmlFor="email" className="rp-label">
           Owner email
@@ -23,6 +23,7 @@ export function SignupForm() {
           id="email"
           name="email"
           type="email"
+          inputMode="email"
           className="rp-input"
           required
           autoComplete="email"
