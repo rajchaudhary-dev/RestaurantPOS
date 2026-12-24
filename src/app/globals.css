@@ -550,3 +550,154 @@ a {
     padding: 8px 12px;
   }
 }
+
+/* POS Workspace Layout */
+.rp-pos-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 16px;
+  align-items: start;
+}
+
+.rp-pos-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.rp-table-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px;
+  min-height: 74px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.rp-table-tile:hover {
+  border-color: var(--primary);
+}
+
+.rp-table-tile-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: var(--primary);
+}
+
+.rp-table-tile-takeaway {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+.rp-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.rp-menu-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.rp-menu-card-disabled {
+  opacity: 0.55;
+  background: var(--surface-low);
+}
+
+.rp-ledger {
+  position: sticky;
+  top: 16px;
+}
+
+.rp-mobile-only {
+  display: none;
+}
+
+.rp-mobile-sticky-bar {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .rp-pos-layout {
+    grid-template-columns: 1fr;
+    padding-bottom: 76px;
+  }
+  .rp-ledger {
+    position: static;
+  }
+  .rp-mobile-only {
+    display: flex;
+  }
+  .rp-pos-pane-hidden-mobile {
+    display: none;
+  }
+  .rp-mobile-sticky-bar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--surface);
+    border-top: 1px solid var(--primary);
+    padding: 10px 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+}
+
+/* Kitchen Display Grid */
+.rp-kot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.rp-kot-card {
+  background: var(--surface);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rp-kot-card-overdue {
+  border-color: var(--error);
+}
+
+.rp-kot-card-ready {
+  background: var(--surface-low);
+  border-color: var(--border);
+}
+
+/* Admin 2-Column Layout */
+.rp-admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .rp-admin-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,5 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PosWorkspace } from "./pos-workspace";
 
 vi.mock("./actions", () => ({
@@ -18,6 +18,8 @@ vi.mock("./actions", () => ({
 }));
 
 describe("PosWorkspace Add Line form", () => {
+  afterEach(() => cleanup());
+
   it("renders variant, modifier, combo, and notes fields in Add Line form", () => {
     render(
       <PosWorkspace
@@ -78,5 +80,59 @@ describe("PosWorkspace Add Line form", () => {
     expect(scoped.getByLabelText(/Extra Cheese/)).toBeInTheDocument();
     expect(scoped.getByLabelText("Or Combo")).toBeInTheDocument();
     expect(scoped.getByLabelText("Notes")).toBeInTheDocument();
+  });
+
+  it("labels open-order amount as Subtotal (before GST) and hides manager-only actions from waiter", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="waiter"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "occupied" }]}
+        orders={[{ id: "ord-1", table_id: "t-1", status: "open", notes: "" }]}
+        orderLines={[
+          {
+            id: "ol-1",
+            order_id: "ord-1",
+            name_snapshot: "Dal Makhani",
+            variant_name_snapshot: null,
+            unit_price_paise: 26000,
+            quantity: 1,
+            notes: "",
+            kot_sent_at: new Date().toISOString(),
+            status: "active",
+            cancel_reason: null,
+          },
+        ]}
+        bills={[]}
+        payments={[]}
+        items={[]}
+        combos={[]}
+      />
+    );
+
+    expect(screen.getByText("Subtotal (before GST)")).toBeInTheDocument();
+    expect(screen.queryByText(/CGST/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Void Order" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Record Payment" })).not.toBeInTheDocument();
+  });
+
+  it("requires confirmation with reason for void order when manager", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="manager"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "occupied" }]}
+        orders={[{ id: "ord-1", table_id: "t-1", status: "open", notes: "" }]}
+        orderLines={[]}
+        bills={[]}
+        payments={[]}
+        items={[]}
+        combos={[]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Void Order" }));
+    expect(screen.getByPlaceholderText("Void reason (required)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm Void" })).toBeInTheDocument();
   });
 });

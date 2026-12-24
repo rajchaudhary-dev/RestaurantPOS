@@ -1,21 +1,14 @@
 import type { ReactNode } from "react";
-import { signOutAction } from "@/shared/auth/actions";
 import { requireRouteAccess } from "@/shared/auth/session";
+import { AppHeader } from "@/shared/ui/app-header";
 
 export default async function PosLayout({ children }: { children: ReactNode }) {
   const membership = await requireRouteAccess("/pos");
 
   return (
-    <main data-layout="pos">
-      <header>
-        <span>
-          Role: {membership.role} ({membership.email ?? membership.userId})
-        </span>
-        <form action={signOutAction}>
-          <button type="submit">Sign out</button>
-        </form>
-      </header>
-      {children}
-    </main>
+    <div data-layout="pos" className="rp-shell">
+      <AppHeader role={membership.role} activeRoute="/pos" />
+      <main className="rp-main">{children}</main>
+    </div>
   );
 }

@@ -6,7 +6,6 @@ import {
 } from "@/features/pos/pos-repository";
 import { PosWorkspace } from "@/features/pos/pos-workspace";
 import { requireRouteAccess } from "@/shared/auth/session";
-import { formatGstBps, formatPaise } from "@/shared/menu/schemas";
 
 export default async function PosPage({
   searchParams,
@@ -24,6 +23,9 @@ export default async function PosPage({
         null
       : membership.outletId;
 
+  const activeOutletName =
+    outlets.find((o) => o.id === activeOutletId)?.name ?? null;
+
   const [menu, workspace] = await Promise.all([
     getPosReadOnlyMenu(activeOutletId),
     getPosWorkspaceData(activeOutletId),
@@ -31,18 +33,33 @@ export default async function PosPage({
 
   return (
     <section>
-      <h1>POS</h1>
+      <div
+        className="rp-label-row"
+        style={{ marginBottom: 14, flexWrap: "wrap", gap: 10 }}
+      >
+        <div>
+          <h1 className="rp-h1">POS Workspace</h1>
+          {activeOutletName ? (
+            <span className="rp-muted">{activeOutletName}</span>
+          ) : null}
+        </div>
 
-      {membership.role === "owner" && outlets.length > 1 ? (
-        <nav>
-          <span>Outlet: </span>
-          {outlets.map((o) => (
-            <Link key={o.id} href={`/pos?outletId=${o.id}`}>
-              {o.id === activeOutletId ? <strong>[{o.name}]</strong> : o.name}{" "}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+        {membership.role === "owner" && outlets.length > 1 ? (
+          <nav aria-label="Switch outlet" className="rp-tabs">
+            {outlets.map((o) => (
+              <Link
+                key={o.id}
+                href={`/pos?outletId=${o.id}`}
+                className={`rp-tab ${
+                  o.id === activeOutletId ? "rp-tab-active" : ""
+                }`}
+              >
+                {o.name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+      </div>
 
       {activeOutletId ? (
         <PosWorkspace
@@ -53,36 +70,18 @@ export default async function PosPage({
           orderLines={workspace.orderLines}
           bills={workspace.bills}
           payments={workspace.payments}
+          categories={menu.categories}
           items={menu.items}
           combos={menu.combos}
         />
       ) : (
-        <p>No outlet assigned.</p>
+        <div className="rp-card">
+          <p style={{ margin: 0 }}>
+            No outlet assigned to your account. Ask an owner to assign an outlet
+            in Admin.
+          </p>
+        </div>
       )}
-
-      <div>
-        <h2>Menu (Read-Only)</h2>
-        {menu.categories.map((category) => {
-          const categoryItems = menu.items.filter(
-            (item) => item.category_id === category.id
-          );
-          return (
-            <div key={category.id}>
-              <h3>{category.name}</h3>
-              <ul>
-                {categoryItems.map((item) => (
-                  <li key={item.id}>
-                    <strong>{item.name}</strong> ({item.is_veg ? "Veg" : "Non-Veg"}) —{" "}
-                    {formatPaise(item.effectivePricePaise)} + GST{" "}
-                    {formatGstBps(item.gst_rate_bps)} [
-                    {item.isAvailable ? "Available" : "Unavailable"}]
-                  </li>
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
     </section>
   );
 }
