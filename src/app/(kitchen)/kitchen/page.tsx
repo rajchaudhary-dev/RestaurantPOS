@@ -22,22 +22,40 @@ export default async function KitchenPage({
         null
       : membership.outletId;
 
+  const activeOutletName =
+    outlets.find((o) => o.id === activeOutletId)?.name ?? null;
+
   const data = await getKitchenDisplayData(activeOutletId);
 
   return (
     <section>
-      <h1>Kitchen Display</h1>
+      <div
+        className="rp-label-row"
+        style={{ marginBottom: 14, flexWrap: "wrap", gap: 10 }}
+      >
+        <div>
+          <h1 className="rp-h1">Live Kitchen Tickets</h1>
+          {activeOutletName ? (
+            <span className="rp-muted">{activeOutletName}</span>
+          ) : null}
+        </div>
 
-      {membership.role === "owner" && outlets.length > 1 ? (
-        <nav>
-          <span>Outlet: </span>
-          {outlets.map((o) => (
-            <Link key={o.id} href={`/kitchen?outletId=${o.id}`}>
-              {o.id === activeOutletId ? <strong>[{o.name}]</strong> : o.name}{" "}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+        {membership.role === "owner" && outlets.length > 1 ? (
+          <nav aria-label="Switch outlet" className="rp-tabs">
+            {outlets.map((o) => (
+              <Link
+                key={o.id}
+                href={`/kitchen?outletId=${o.id}`}
+                className={`rp-tab ${
+                  o.id === activeOutletId ? "rp-tab-active" : ""
+                }`}
+              >
+                {o.name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+      </div>
 
       {activeOutletId ? (
         <KitchenDisplay
@@ -49,7 +67,9 @@ export default async function KitchenPage({
           orders={data.orders}
         />
       ) : (
-        <p>No outlet assigned.</p>
+        <div className="rp-card">
+          <p style={{ margin: 0 }}>No outlet assigned.</p>
+        </div>
       )}
     </section>
   );

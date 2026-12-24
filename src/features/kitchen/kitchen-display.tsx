@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/shared/supabase/client";
+import { StatusAlert } from "@/shared/ui/status-alert";
 import { advanceKotStatusAction, type KitchenActionState } from "./actions";
 
 interface KitchenDisplayProps {
@@ -49,17 +50,20 @@ function formatModifierNames(modifiers: unknown): string {
     .join(", ");
 }
 
-function getTimerColor(minutes: number): string {
-  if (minutes >= 20) return "#dc2626";
-  if (minutes >= 10) return "#d97706";
-  return "#16a34a";
+function getTimerBadgeClass(minutes: number): string {
+  if (minutes >= 20) return "rp-badge rp-badge-error";
+  if (minutes >= 10) return "rp-badge rp-badge-warning";
+  return "rp-badge rp-badge-success";
 }
 
 export function KitchenDisplay(props: KitchenDisplayProps) {
   const router = useRouter();
   const [stationFilter, setStationFilter] = useState<string>("all");
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [state, action, pending] = useActionState(advanceKotStatusAction, initial);
+  const [state, action, pending] = useActionState(
+    advanceKotStatusAction,
+    initial
+  );
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 15000);
@@ -111,31 +115,64 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
       : props.kots.filter((k) => k.station_id === stationFilter);
 
   return (
-    <div>
-      <div>
-        <label htmlFor="station-filter">Station: </label>
-        <select
-          id="station-filter"
-          value={stationFilter}
-          onChange={(e) => setStationFilter(e.target.value)}
-        >
-          <option value="all">All Stations</option>
+    <div style={{ display: "grid", gap: 14 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 10,
+          flexWrap: "wrap",
+        }}
+      >
+        <div className="rp-tabs" role="tablist" aria-label="Filter by station">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={stationFilter === "all"}
+            className={`rp-tab ${
+              stationFilter === "all" ? "rp-tab-active" : ""
+            }`}
+            onClick={() => setStationFilter("all")}
+          >
+            All Stations
+          </button>
           {props.stations.map((s) => (
-            <option key={s.id} value={s.id}>
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={stationFilter === s.id}
+              className={`rp-tab ${
+                stationFilter === s.id ? "rp-tab-active" : ""
+              }`}
+              onClick={() => setStationFilter(s.id)}
+            >
               {s.name}
-            </option>
+            </button>
           ))}
-        </select>
-        <button type="button" onClick={() => router.refresh()}>
+        </div>
+
+        <button
+          type="button"
+          className="rp-btn rp-btn-sm"
+          onClick={() => router.refresh()}
+        >
           Refresh
         </button>
       </div>
 
-      {state.error ? <p role="alert">{state.error}</p> : null}
+      <StatusAlert error={state.error} />
 
-      {visibleKots.length === 0 ? <p>No active kitchen tickets.</p> : null}
+      {visibleKots.length === 0 ? (
+        <div className="rp-card">
+          <p className="rp-muted" style={{ margin: 0 }}>
+            No active kitchen tickets.
+          </p>
+        </div>
+      ) : null}
 
-      <div>
+      <div className="rp-kot-grid">
         {visibleKots.map((kot) => {
           const stationName =
             props.stations.find((s) => s.id === kot.station_id)?.name ??
@@ -146,61 +183,161 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
             : "Takeaway";
           const lines = props.kotLines.filter((l) => l.kot_id === kot.id);
           const mins = getElapsedMinutes(kot.created_at, nowMs);
-          const color = getTimerColor(mins);
+          const isOverdue =
+            mins >= 20 && kot.status !== "ready" && kot.status !== "cancelled";
+          const isDone = kot.status === "ready" || kot.status === "cancelled";
 
           return (
-            <article key={kot.id} style={{ border: "1px solid #ccc", padding: "12px", margin: "8px 0" }}>
-              <header>
-                <strong>KOT #{kot.kot_number}</strong> — {stationName} —{" "}
-                {tableName} — <span>{kot.status.toUpperCase()}</span>{" "}
-                <span style={{ color, fontWeight: "bold" }}>({mins}m)</span>
-              </header>
+            <article
+              key={kot.id}
+              className={`rp-kot-card ${
+                isOverdue
+                  ? "rp-kot-card-overdue"
+                  : isDone
+                    ? "rp-kot-card-ready"
+                    : ""
+              }`}
+            >
+              <div>
+                <header className="rp-label-row" style={{ marginBottom: 4 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <strong className="rp-mono" style={{ fontSize: 16 }}>
+                      KOT #{kot.kot_number}
+                    </strong>
+                    {kot.status === "ready" ? (
+                      <span className="rp-badge rp-badge-success">READY</span>
+                    ) : kot.status === "cancelled" ? (
+                      <span className="rp-badge rp-badge-error">CANCELLED</span>
+                    ) : null}
+                  </div>
+                  <span className={getTimerBadgeClass(mins)}>{mins}m</span>
+                </header>
 
-              <ul>
-                {lines.map((line) => {
-                  const modifierText = formatModifierNames(
-                    line.modifiers_snapshot
-                  );
-                  return (
-                    <li key={line.id}>
-                      {line.quantity} × {line.name_snapshot}
-                      {line.variant_name_snapshot
-                        ? ` (${line.variant_name_snapshot})`
-                        : ""}
-                      {modifierText ? ` [${modifierText}]` : ""}
-                      {line.notes ? ` — "${line.notes}"` : ""}
-                      {line.status === "cancelled" ? (
-                        <strong>
-                          {" "}
-                          [CANCELLED: {line.cancel_reason ?? "Cancelled"}]
-                        </strong>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+                <div className="rp-muted" style={{ fontSize: 12 }}>
+                  {tableName} · {stationName}
+                </div>
 
-              {kot.status === "new" ? (
-                <form action={action}>
-                  <input type="hidden" name="outletId" value={props.outletId} />
-                  <input type="hidden" name="kotId" value={kot.id} />
-                  <input type="hidden" name="nextStatus" value="preparing" />
-                  <button type="submit" disabled={pending}>
-                    Start Preparing
+                <hr className="rp-divider-dashed" style={{ margin: "10px 0" }} />
+
+                <ul
+                  style={{
+                    listStyle: "none",
+                    padding: 0,
+                    margin: 0,
+                    display: "grid",
+                    gap: 8,
+                  }}
+                >
+                  {lines.map((line) => {
+                    const modifierText = formatModifierNames(
+                      line.modifiers_snapshot
+                    );
+                    const isCancelled = line.status === "cancelled";
+
+                    return (
+                      <li
+                        key={line.id}
+                        style={
+                          isCancelled
+                            ? {
+                                background: "var(--error-bg)",
+                                color: "var(--error-ink)",
+                                padding: "6px 8px",
+                                borderRadius: "var(--radius)",
+                              }
+                            : undefined
+                        }
+                      >
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            textDecoration: isCancelled
+                              ? "line-through"
+                              : "none",
+                          }}
+                        >
+                          {line.quantity} × {line.name_snapshot}
+                          {line.variant_name_snapshot
+                            ? ` (${line.variant_name_snapshot})`
+                            : ""}
+                        </div>
+                        {modifierText ? (
+                          <div className="rp-muted" style={{ fontSize: 12 }}>
+                            [{modifierText}]
+                          </div>
+                        ) : null}
+                        {line.notes ? (
+                          <div className="rp-muted" style={{ fontSize: 12 }}>
+                            &ldquo;{line.notes}&rdquo;
+                          </div>
+                        ) : null}
+                        {isCancelled ? (
+                          <div
+                            className="rp-mono"
+                            style={{ fontSize: 11, fontWeight: 700, marginTop: 2 }}
+                          >
+                            [CANCELLED: {line.cancel_reason ?? "Cancelled"}]
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+
+              <div>
+                {kot.status === "new" ? (
+                  <form action={action}>
+                    <input
+                      type="hidden"
+                      name="outletId"
+                      value={props.outletId}
+                    />
+                    <input type="hidden" name="kotId" value={kot.id} />
+                    <input
+                      type="hidden"
+                      name="nextStatus"
+                      value="preparing"
+                    />
+                    <button
+                      type="submit"
+                      className="rp-btn rp-btn-primary rp-btn-full"
+                      disabled={pending}
+                    >
+                      {pending ? "Updating..." : "Start Preparing"}
+                    </button>
+                  </form>
+                ) : null}
+
+                {kot.status === "preparing" ? (
+                  <form action={action}>
+                    <input
+                      type="hidden"
+                      name="outletId"
+                      value={props.outletId}
+                    />
+                    <input type="hidden" name="kotId" value={kot.id} />
+                    <input type="hidden" name="nextStatus" value="ready" />
+                    <button
+                      type="submit"
+                      className="rp-btn rp-btn-success rp-btn-full"
+                      disabled={pending}
+                    >
+                      {pending ? "Updating..." : "Mark Ready"}
+                    </button>
+                  </form>
+                ) : null}
+
+                {kot.status === "ready" ? (
+                  <button
+                    type="button"
+                    className="rp-btn rp-btn-full"
+                    disabled
+                  >
+                    Ready for Pickup
                   </button>
-                </form>
-              ) : null}
-
-              {kot.status === "preparing" ? (
-                <form action={action}>
-                  <input type="hidden" name="outletId" value={props.outletId} />
-                  <input type="hidden" name="kotId" value={kot.id} />
-                  <input type="hidden" name="nextStatus" value="ready" />
-                  <button type="submit" disabled={pending}>
-                    Mark Ready
-                  </button>
-                </form>
-              ) : null}
+                ) : null}
+              </div>
             </article>
           );
         })}
