@@ -1,58 +1,104 @@
 import Link from "next/link";
-import { CreateOutletForm, CreateStaffForm } from "@/features/admin/admin-forms";
+import {
+  CreateOutletForm,
+  CreateStaffForm,
+  StaffDirectoryTable,
+} from "@/features/admin/admin-forms";
+import { AdminSubNav } from "@/features/admin/admin-subnav";
+import { getAdminOutletsAndStaff } from "@/features/admin/staff-repository";
 import { requireRouteAccess } from "@/shared/auth/session";
-import { createSupabaseServerClient } from "@/shared/supabase/server";
 
 export default async function AdminPage() {
   const membership = await requireRouteAccess("/admin");
-  const supabase = await createSupabaseServerClient();
-
-  const [{ data: outlets }, { data: members }] = await Promise.all([
-    supabase.from("outlets").select("id, name").order("created_at"),
-    supabase
-      .from("tenant_members")
-      .select("user_id, role, outlet_id")
-      .order("created_at"),
-  ]);
-
-  const outletList = outlets ?? [];
-  const memberList = members ?? [];
+  const { outlets, staff } = await getAdminOutletsAndStaff(membership);
+  const isOwner = membership.role === "owner";
 
   return (
-    <section>
-      <h1>Admin</h1>
-      <p>
-        <Link href="/admin/menu">Manage Menu</Link> |{" "}
-        <Link href="/admin/kitchen">Manage Kitchen Stations</Link>
-      </p>
-
-      <div>
-        <h2>Outlets ({outletList.length})</h2>
-        <ul>
-          {outletList.map((outlet) => (
-            <li key={outlet.id}>{outlet.name}</li>
-          ))}
-        </ul>
+    <section style={{ display: "grid", gap: 16 }}>
+      <div
+        className="rp-label-row"
+        style={{ flexWrap: "wrap", gap: 12 }}
+      >
+        <h1 className="rp-h1">Outlets &amp; Staff</h1>
+        <AdminSubNav active="/admin" />
       </div>
 
-      <div>
-        <h2>Team Members ({memberList.length})</h2>
-        <ul>
-          {memberList.map((member) => (
-            <li key={member.user_id}>
-              {member.user_id} — {member.role}
-              {member.outlet_id ? ` (outlet: ${member.outlet_id})` : " (all outlets)"}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <div className={isOwner ? "rp-admin-grid" : undefined} style={{ display: isOwner ? undefined : "grid", gap: 16 }}>
+        <div style={{ display: "grid", gap: 16 }}>
+          <section className="rp-card" aria-labelledby="outlets-heading">
+            <div className="rp-label-row" style={{ marginBottom: 12 }}>
+              <h2 id="outlets-heading" className="rp-h2">
+                Outlets ({outlets.length})
+              </h2>
+              <span className="rp-muted rp-mono">
+                {isOwner ? "Owner Scope · All Locations" : "Assigned Outlet"}
+              </span>
+            </div>
 
-      {membership.role === "owner" ? (
-        <div>
-          <CreateOutletForm />
-          <CreateStaffForm outlets={outletList} />
+            {outlets.length === 0 ? (
+              <p className="rp-muted" style={{ margin: 0 }}>
+                No outlets found.
+              </p>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                  gap: 10,
+                }}
+              >
+                {outlets.map((outlet, idx) => (
+                  <div
+                    key={outlet.id}
+                    style={{
+                      border: "1px solid var(--border)",
+                      borderRadius: "var(--radius)",
+                      padding: 12,
+                      display: "grid",
+                      gap: 8,
+                    }}
+                  >
+                    <div className="rp-label-row">
+                      <span className="rp-muted rp-mono" style={{ fontSize: 11 }}>
+                        OUT-{String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span className="rp-badge rp-badge-success">ACTIVE</span>
+                    </div>
+                    <strong>{outlet.name}</strong>
+                    <div className="rp-label-row" style={{ fontSize: 12 }}>
+                      <span className="rp-muted">
+                        {isOwner ? `${outlet.staffCount} staff` : "Outlet scope"}
+                      </span>
+                      <Link href="/admin/menu" style={{ fontWeight: 600 }}>
+                        Overrides
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {isOwner ? (
+            <StaffDirectoryTable staff={staff} />
+          ) : (
+            <div className="rp-card">
+              <p className="rp-muted" style={{ margin: 0 }}>
+                Only restaurant owners can view the full staff directory, add
+                staff accounts, or create new outlets. Use Menu or Kitchen
+                Routing above to manage your assigned outlet.
+              </p>
+            </div>
+          )}
         </div>
-      ) : null}
+
+        {isOwner ? (
+          <aside style={{ display: "grid", gap: 16 }}>
+            <CreateOutletForm />
+            <CreateStaffForm outlets={outlets} />
+          </aside>
+        ) : null}
+      </div>
     </section>
   );
 }
