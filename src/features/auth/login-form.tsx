@@ -11,7 +11,7 @@ export function LoginForm() {
   const [state, formAction, pending] = useActionState(signInAction, initialState);
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="rp-form">
       <div className="rp-field">
         <label htmlFor="email" className="rp-label">
           Work email
@@ -20,10 +20,11 @@ export function LoginForm() {
           id="email"
           name="email"
           type="email"
+          inputMode="email"
           className="rp-input"
           required
           autoComplete="email"
-          placeholder="you@restaurant.in"
+          placeholder="cashier@restaurant.in"
         />
       </div>
       <PasswordField
@@ -31,6 +32,7 @@ export function LoginForm() {
         name="password"
         label="Password"
         autoComplete="current-password"
+        minLength={8}
         placeholder="Enter your password"
       />
       <StatusAlert error={state.error} />

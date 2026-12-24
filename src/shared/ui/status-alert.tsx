@@ -1,3 +1,5 @@
+import { CheckCircleIcon, ErrorIcon } from "./icons";
+
 export function StatusAlert({
   error,
   success,
@@ -8,14 +10,16 @@ export function StatusAlert({
   return (
     <>
       {error ? (
-        <p role="alert" className="rp-alert rp-alert-error">
-          {error}
-        </p>
+        <div role="alert" className="rp-alert rp-alert-error">
+          <ErrorIcon size={18} />
+          <span>{error}</span>
+        </div>
       ) : null}
       {success ? (
-        <p role="status" className="rp-alert rp-alert-success">
-          {success}
-        </p>
+        <div role="status" className="rp-alert rp-alert-success">
+          <CheckCircleIcon size={18} />
+          <span>{success}</span>
+        </div>
       ) : null}
     </>
   );

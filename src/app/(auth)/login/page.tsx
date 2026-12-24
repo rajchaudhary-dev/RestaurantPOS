@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/features/auth/login-form";
 import { getDefaultRouteForRole } from "@/shared/auth/role-guard";
 import { getCurrentMembership } from "@/shared/auth/session";
+import { ReceiptIcon } from "@/shared/ui/icons";
 
 export default async function LoginPage() {
   const membership = await getCurrentMembership();
@@ -11,20 +12,27 @@ export default async function LoginPage() {
   }
 
   return (
-    <section>
-      <h1 className="rp-sr-only">Sign in</h1>
-      <p className="rp-muted" style={{ margin: "0 0 12px" }}>
-        Sign in to open your outlet POS, kitchen display, or admin console.
-      </p>
-      <hr className="rp-divider-dashed" />
+    <>
+      <header className="rp-auth-header">
+        <div className="rp-brand">
+          <span className="rp-brand-mark" aria-hidden="true">
+            <ReceiptIcon size={18} />
+          </span>
+          <h1 className="rp-headline-lg">RestaurantPOS</h1>
+        </div>
+        <p className="rp-auth-desc">
+          Sign in to open your outlet POS, kitchen display, or admin console.
+        </p>
+      </header>
+
       <LoginForm />
-      <hr className="rp-divider-dashed" />
-      <div className="rp-label-row" style={{ fontSize: 13 }}>
+
+      <footer className="rp-auth-footer">
         <span className="rp-muted">Setting up a new restaurant?</span>
-        <Link href="/signup" style={{ fontWeight: 600 }}>
+        <Link href="/signup" className="rp-auth-link">
           Create owner account
         </Link>
-      </div>
-    </section>
+      </footer>
+    </>
   );
 }

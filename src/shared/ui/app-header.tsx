@@ -5,6 +5,7 @@ import {
   type AppRole,
   type ProtectedRoute,
 } from "@/shared/auth/role-guard";
+import { LogoutIcon, ReceiptIcon, StorefrontIcon } from "./icons";
 
 const NAV_ITEMS: ReadonlyArray<{ href: ProtectedRoute; label: string }> = [
   { href: "/pos", label: "POS" },
@@ -15,9 +16,11 @@ const NAV_ITEMS: ReadonlyArray<{ href: ProtectedRoute; label: string }> = [
 export function AppHeader({
   role,
   activeRoute,
+  outletName,
 }: {
   role: AppRole;
   activeRoute: ProtectedRoute;
+  outletName?: string | null;
 }) {
   const allowedNav = NAV_ITEMS.filter((item) => canAccessRoute(role, item.href));
 
@@ -26,11 +29,11 @@ export function AppHeader({
       <div className="rp-header-left">
         <Link href={activeRoute} className="rp-brand">
           <span className="rp-brand-mark" aria-hidden="true">
-            RP
+            <ReceiptIcon size={18} />
           </span>
-          <span>RestaurantPOS</span>
+          <span className="rp-headline-md">RestaurantPOS</span>
         </Link>
-        <nav aria-label="Primary" className="rp-nav">
+        <nav aria-label="Workspace navigation" className="rp-nav">
           {allowedNav.map((item) => (
             <Link
               key={item.href}
@@ -47,10 +50,17 @@ export function AppHeader({
       </div>
 
       <div className="rp-header-right">
+        {outletName ? (
+          <div className="rp-outlet-pill">
+            <StorefrontIcon size={16} />
+            <span>{outletName}</span>
+          </div>
+        ) : null}
         <span className="rp-role-label">{role}</span>
         <form action={signOutAction}>
           <button type="submit" className="rp-btn rp-btn-sm">
-            Sign out
+            <LogoutIcon size={16} />
+            <span>Sign out</span>
           </button>
         </form>
       </div>

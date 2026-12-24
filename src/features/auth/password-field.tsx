@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EyeIcon, EyeOffIcon } from "@/shared/ui/icons";
 
 export function PasswordField({
   id,
@@ -45,7 +46,7 @@ export function PasswordField({
           aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
         >
-          {visible ? "Hide" : "Show"}
+          {visible ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
         </button>
       </div>
     </div>
