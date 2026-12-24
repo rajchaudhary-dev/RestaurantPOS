@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { StatusAlert } from "@/shared/ui/status-alert";
 import { signUpOwnerAction, type AuthFormState } from "./actions";
+import { PasswordField } from "./password-field";
 
 const initialState: AuthFormState = { error: null, message: null };
 
@@ -13,24 +15,34 @@ export function SignupForm() {
 
   return (
     <form action={formAction}>
-      <div>
-        <label htmlFor="email">Owner Email</label>
-        <input id="email" name="email" type="email" required autoComplete="email" />
-      </div>
-      <div>
-        <label htmlFor="password">Password</label>
+      <div className="rp-field">
+        <label htmlFor="email" className="rp-label">
+          Owner email
+        </label>
         <input
-          id="password"
-          name="password"
-          type="password"
+          id="email"
+          name="email"
+          type="email"
+          className="rp-input"
           required
-          minLength={8}
-          autoComplete="new-password"
+          autoComplete="email"
+          placeholder="owner@restaurant.in"
         />
       </div>
-      {state.error ? <p role="alert">{state.error}</p> : null}
-      {state.message ? <p>{state.message}</p> : null}
-      <button type="submit" disabled={pending}>
+      <PasswordField
+        id="password"
+        name="password"
+        label="Password"
+        autoComplete="new-password"
+        minLength={8}
+        placeholder="Create a password"
+      />
+      <StatusAlert error={state.error} success={state.message} />
+      <button
+        type="submit"
+        className="rp-btn rp-btn-primary rp-btn-full"
+        disabled={pending}
+      >
         {pending ? "Creating account..." : "Create owner account"}
       </button>
     </form>

@@ -22,12 +22,24 @@ export default async function OnboardingPage() {
 
   return (
     <section>
-      <h1>Set Up Your Restaurant</h1>
-      <p>Create your restaurant and first outlet to continue.</p>
+      <h1 className="rp-sr-only">Set Up Your Restaurant</h1>
+      <p className="rp-muted" style={{ margin: "0 0 12px" }}>
+        Name your restaurant and first outlet to launch your POS workspace.
+      </p>
+      <hr className="rp-divider-dashed" />
       <OnboardingForm />
-      <form action={signOutAction}>
-        <button type="submit">Sign out</button>
-      </form>
+      <hr className="rp-divider-dashed" />
+      <div className="rp-label-row" style={{ fontSize: 13 }}>
+        <span className="rp-muted">Signed in</span>
+        <form action={signOutAction}>
+          <button
+            type="submit"
+            className="rp-btn rp-btn-sm"
+          >
+            Sign out
+          </button>
+        </form>
+      </div>
     </section>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { StatusAlert } from "@/shared/ui/status-alert";
 import { signInAction, type AuthFormState } from "./actions";
+import { PasswordField } from "./password-field";
 
 const initialState: AuthFormState = { error: null };
 
@@ -10,23 +12,34 @@ export function LoginForm() {
 
   return (
     <form action={formAction}>
-      <div>
-        <label htmlFor="email">Email</label>
-        <input id="email" name="email" type="email" required autoComplete="email" />
-      </div>
-      <div>
-        <label htmlFor="password">Password</label>
+      <div className="rp-field">
+        <label htmlFor="email" className="rp-label">
+          Work email
+        </label>
         <input
-          id="password"
-          name="password"
-          type="password"
+          id="email"
+          name="email"
+          type="email"
+          className="rp-input"
           required
-          autoComplete="current-password"
+          autoComplete="email"
+          placeholder="you@restaurant.in"
         />
       </div>
-      {state.error ? <p role="alert">{state.error}</p> : null}
-      <button type="submit" disabled={pending}>
-        {pending ? "Signing in..." : "Sign in"}
+      <PasswordField
+        id="password"
+        name="password"
+        label="Password"
+        autoComplete="current-password"
+        placeholder="Enter your password"
+      />
+      <StatusAlert error={state.error} />
+      <button
+        type="submit"
+        className="rp-btn rp-btn-primary rp-btn-full"
+        disabled={pending}
+      >
+        {pending ? "Signing in..." : "Sign in to workspace"}
       </button>
     </form>
   );

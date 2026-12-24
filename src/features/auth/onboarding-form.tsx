@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { StatusAlert } from "@/shared/ui/status-alert";
 import { completeOnboardingAction, type AuthFormState } from "./actions";
 
 const initialState: AuthFormState = { error: null };
@@ -13,16 +14,38 @@ export function OnboardingForm() {
 
   return (
     <form action={formAction}>
-      <div>
-        <label htmlFor="restaurantName">Restaurant Name</label>
-        <input id="restaurantName" name="restaurantName" type="text" required />
+      <div className="rp-field">
+        <label htmlFor="restaurantName" className="rp-label">
+          Restaurant name
+        </label>
+        <input
+          id="restaurantName"
+          name="restaurantName"
+          type="text"
+          className="rp-input"
+          required
+          placeholder="e.g. Spice Ledger Hospitality"
+        />
       </div>
-      <div>
-        <label htmlFor="outletName">First Outlet Name</label>
-        <input id="outletName" name="outletName" type="text" required />
+      <div className="rp-field">
+        <label htmlFor="outletName" className="rp-label">
+          First outlet name
+        </label>
+        <input
+          id="outletName"
+          name="outletName"
+          type="text"
+          className="rp-input"
+          required
+          placeholder="e.g. Indiranagar Flagship"
+        />
       </div>
-      {state.error ? <p role="alert">{state.error}</p> : null}
-      <button type="submit" disabled={pending}>
+      <StatusAlert error={state.error} />
+      <button
+        type="submit"
+        className="rp-btn rp-btn-primary rp-btn-full"
+        disabled={pending}
+      >
         {pending ? "Setting up..." : "Create restaurant & outlet"}
       </button>
     </form>
