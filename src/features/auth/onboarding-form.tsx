@@ -13,7 +13,7 @@ export function OnboardingForm() {
   );
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="rp-form">
       <div className="rp-field">
         <label htmlFor="restaurantName" className="rp-label">
           Restaurant name
@@ -22,6 +22,7 @@ export function OnboardingForm() {
           id="restaurantName"
           name="restaurantName"
           type="text"
+          maxLength={100}
           className="rp-input"
           required
           placeholder="e.g. Spice Ledger Hospitality"
@@ -35,6 +36,7 @@ export function OnboardingForm() {
           id="outletName"
           name="outletName"
           type="text"
+          maxLength={100}
           className="rp-input"
           required
           placeholder="e.g. Indiranagar Flagship"

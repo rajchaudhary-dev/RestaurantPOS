@@ -4,6 +4,7 @@ import { signOutAction } from "@/shared/auth/actions";
 import { getDefaultRouteForRole } from "@/shared/auth/role-guard";
 import { getCurrentMembership } from "@/shared/auth/session";
 import { createSupabaseServerClient } from "@/shared/supabase/server";
+import { ReceiptIcon } from "@/shared/ui/icons";
 
 export default async function OnboardingPage() {
   const supabase = await createSupabaseServerClient();
@@ -21,25 +22,38 @@ export default async function OnboardingPage() {
   }
 
   return (
-    <section>
-      <h1 className="rp-sr-only">Set Up Your Restaurant</h1>
-      <p className="rp-muted" style={{ margin: "0 0 12px" }}>
-        Name your restaurant and first outlet to launch your POS workspace.
-      </p>
-      <hr className="rp-divider-dashed" />
+    <>
+      <header className="rp-auth-header">
+        <div className="rp-brand">
+          <span className="rp-brand-mark" aria-hidden="true">
+            <ReceiptIcon size={18} />
+          </span>
+          <h1 className="rp-headline-lg">RestaurantPOS</h1>
+        </div>
+        <p className="rp-auth-desc">
+          Name your restaurant and first outlet to launch your POS workspace.
+        </p>
+      </header>
+
       <OnboardingForm />
-      <hr className="rp-divider-dashed" />
-      <div className="rp-label-row" style={{ fontSize: 13 }}>
+
+      <footer className="rp-auth-footer">
         <span className="rp-muted">Signed in</span>
         <form action={signOutAction}>
           <button
             type="submit"
-            className="rp-btn rp-btn-sm"
+            className="rp-auth-link"
+            style={{
+              background: "transparent",
+              border: 0,
+              padding: 0,
+              cursor: "pointer",
+            }}
           >
             Sign out
           </button>
         </form>
-      </div>
-    </section>
+      </footer>
+    </>
   );
 }
