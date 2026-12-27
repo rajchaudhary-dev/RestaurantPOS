@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { createSupabaseBrowserClient } from "@/shared/supabase/client";
+import { RefreshIcon } from "@/shared/ui/icons";
 import { StatusAlert } from "@/shared/ui/status-alert";
 import { advanceKotStatusAction, type KitchenActionState } from "./actions";
 
@@ -158,7 +159,8 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
           className="rp-btn rp-btn-sm"
           onClick={() => router.refresh()}
         >
-          Refresh
+          <RefreshIcon size={16} />
+          <span>Refresh</span>
         </button>
       </div>
 
