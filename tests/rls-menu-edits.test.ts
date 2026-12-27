@@ -70,7 +70,12 @@ describe("RLS menu edits (owner allowed, manager/cashier/waiter denied, order_li
     const client = createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    await client.auth.signInWithPassword({ email, password });
+    const signIn = await client.auth.signInWithPassword({ email, password });
+    if (signIn.error || !signIn.data.session) {
+      throw new Error(
+        `signInWithPassword failed (${signIn.error?.status ?? "no-session"}): ${signIn.error?.message ?? "missing session"}`
+      );
+    }
     return { id, client };
   }
 

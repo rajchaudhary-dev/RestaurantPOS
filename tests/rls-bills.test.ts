@@ -60,7 +60,12 @@ describe("RLS & RPC bills, sequential bill numbers, and concurrency", () => {
     ownerAClient = createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    await ownerAClient.auth.signInWithPassword({ email, password });
+    const signIn = await ownerAClient.auth.signInWithPassword({ email, password });
+    if (signIn.error || !signIn.data.session) {
+      throw new Error(
+        `signInWithPassword failed (${signIn.error?.status ?? "no-session"}): ${signIn.error?.message ?? "missing session"}`
+      );
+    }
 
     await adminClient.from("tenants").insert({ id: tenantAId, name: "Bill Tenant" });
     await adminClient.from("outlets").insert({ id: outletA1Id, tenant_id: tenantAId, name: "Outlet A1" });

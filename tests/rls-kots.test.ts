@@ -66,7 +66,12 @@ describe("RLS & RPC KOT creation, sequential numbers, combo split, and unsent-li
     ownerAClient = createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    await ownerAClient.auth.signInWithPassword({ email, password });
+    const signIn = await ownerAClient.auth.signInWithPassword({ email, password });
+    if (signIn.error || !signIn.data.session) {
+      throw new Error(
+        `signInWithPassword failed (${signIn.error?.status ?? "no-session"}): ${signIn.error?.message ?? "missing session"}`
+      );
+    }
 
     await adminClient.from("tenants").insert({ id: tenantAId, name: "KOT Tenant" });
     await adminClient.from("outlets").insert([
