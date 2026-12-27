@@ -20,7 +20,9 @@ export function buildSetupSql(rootDir = process.cwd()): string {
     .sort();
 
   const sections = files.map((file) => {
-    const sql = readFileSync(path.join(migrationsDir, file), "utf8").trimEnd();
+    const sql = readFileSync(path.join(migrationsDir, file), "utf8")
+      .replace(/\r\n/g, "\n")
+      .trimEnd();
     return `-- --- ${file} ---\n${sql}`;
   });
 

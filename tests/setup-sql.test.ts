@@ -8,7 +8,7 @@ describe("supabase/setup.sql", () => {
     const setupPath = path.join(process.cwd(), "supabase", "setup.sql");
     expect(existsSync(setupPath)).toBe(true);
 
-    const actual = readFileSync(setupPath, "utf8");
+    const actual = readFileSync(setupPath, "utf8").replace(/\r\n/g, "\n");
     const expected = buildSetupSql(process.cwd());
     expect(actual).toBe(expected);
   });
