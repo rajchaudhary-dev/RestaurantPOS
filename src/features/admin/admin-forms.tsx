@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { EyeIcon, EyeOffIcon } from "@/shared/ui/icons";
 import { StatusAlert } from "@/shared/ui/status-alert";
 import {
   createOutletAction,
@@ -105,7 +106,7 @@ export function CreateStaffForm({
             onClick={() => setShowPw((v) => !v)}
             aria-label={showPw ? "Hide password" : "Show password"}
           >
-            {showPw ? "Hide" : "Show"}
+            {showPw ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
           </button>
         </div>
       </div>
