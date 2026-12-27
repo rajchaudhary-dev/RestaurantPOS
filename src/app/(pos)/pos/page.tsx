@@ -33,18 +33,16 @@ export default async function PosPage({
 
   return (
     <section>
-      <div
-        className="rp-label-row"
-        style={{ marginBottom: 14, flexWrap: "wrap", gap: 10 }}
-      >
-        <div>
-          <h1 className="rp-h1">POS Workspace</h1>
-          {activeOutletName ? (
-            <span className="rp-muted">{activeOutletName}</span>
-          ) : null}
-        </div>
+      <h1 className="rp-sr-only">POS Workspace</h1>
 
-        {membership.role === "owner" && outlets.length > 1 ? (
+      {membership.role === "owner" && outlets.length > 1 ? (
+        <div
+          className="rp-label-row"
+          style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}
+        >
+          <span className="rp-muted rp-mono">
+            Outlet: {activeOutletName ?? "Select outlet"}
+          </span>
           <nav aria-label="Switch outlet" className="rp-tabs">
             {outlets.map((o) => (
               <Link
@@ -58,8 +56,8 @@ export default async function PosPage({
               </Link>
             ))}
           </nav>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {activeOutletId ? (
         <PosWorkspace

@@ -2,6 +2,7 @@
 
 import { useActionState, useId, useState } from "react";
 import { formatPaise } from "@/shared/menu/schemas";
+import { SearchIcon, ShoppingBagIcon } from "@/shared/ui/icons";
 import { StatusAlert } from "@/shared/ui/status-alert";
 import { VegDot } from "@/shared/ui/veg-dot";
 import {
@@ -542,9 +543,12 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                   setNewOrderTableId("");
                 }}
               >
-                <strong>Takeaway</strong>
+                <div className="rp-label-row" style={{ width: "100%" }}>
+                  <strong>Takeaway</strong>
+                  <ShoppingBagIcon size={16} />
+                </div>
                 <span className="rp-muted" style={{ fontSize: 12 }}>
-                  New counter order
+                  Counter
                 </span>
               </button>
             </div>
@@ -662,14 +666,26 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                 ) : null}
               </div>
 
-              <div style={{ flex: "1 1 200px", maxWidth: 260 }}>
+              <div style={{ flex: "1 1 200px", maxWidth: 240, position: "relative", display: "flex", alignItems: "center" }}>
                 <label htmlFor="pos-menu-search" className="rp-sr-only">
                   Filter menu
                 </label>
+                <span
+                  style={{
+                    position: "absolute",
+                    left: 10,
+                    display: "inline-flex",
+                    color: "var(--ink-muted)",
+                    pointerEvents: "none",
+                  }}
+                >
+                  <SearchIcon size={16} />
+                </span>
                 <input
                   id="pos-menu-search"
                   type="search"
                   className="rp-input rp-input-sm"
+                  style={{ paddingLeft: 32 }}
                   placeholder="Filter menu..."
                   value={menuQuery}
                   onChange={(e) => setMenuQuery(e.target.value)}
@@ -1316,7 +1332,7 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                     />
                     <button
                       type="submit"
-                      className="rp-btn rp-btn-full"
+                      className="rp-btn rp-btn-md rp-btn-full"
                       disabled={anyMoneyPending || activeUnsentCount > 0}
                     >
                       {billPending ? "Generating Bill..." : "Generate Bill"}
