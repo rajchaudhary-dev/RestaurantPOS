@@ -40,7 +40,9 @@ supabase/.temp/
 *.tsbuildinfo
 next-env.d.ts
 
-docs
+docs/*
+!docs/screenshots/
+!docs/screenshots/**
 .agents
 GEMINI.md
 AGENTS.md
