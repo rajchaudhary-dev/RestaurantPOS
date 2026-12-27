@@ -52,14 +52,6 @@ export function CheckCircleIcon({ size = 18, ...props }: IconProps) {
   );
 }
 
-export function MailCheckIcon({ size = 18, ...props }: IconProps) {
-  return (
-    <Svg size={size} {...props}>
-      <rect x="3" y="5" width="18" height="14" />
-      <path d="M3 7l9 6 9-6" />
-    </Svg>
-  );
-}
 
 export function EyeIcon({ size = 20, ...props }: IconProps) {
   return (
@@ -123,23 +115,6 @@ export function RefreshIcon({ size = 16, ...props }: IconProps) {
     <Svg size={size} {...props}>
       <path d="M20 11a8 8 0 0 0-14-4M4 4v4h4" />
       <path d="M4 13a8 8 0 0 0 14 4M20 20v-4h-4" />
-    </Svg>
-  );
-}
-
-export function SwapHorizIcon({ size = 16, ...props }: IconProps) {
-  return (
-    <Svg size={size} {...props}>
-      <path d="M7 16l-4-4 4-4M3 12h14" />
-      <path d="M17 8l4 4-4 4" />
-    </Svg>
-  );
-}
-
-export function CloseIcon({ size = 16, ...props }: IconProps) {
-  return (
-    <Svg size={size} {...props}>
-      <path d="M6 6l12 12M18 6L6 18" />
     </Svg>
   );
 }
