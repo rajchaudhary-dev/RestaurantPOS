@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRouteAccess, type CurrentMembership } from "@/shared/auth/session";
 import { createSupabaseAdminClient } from "@/shared/supabase/admin";
+import { sanitizeAdminError } from "./admin-error";
 
 export interface AdminKitchenState {
   error: string | null;
@@ -52,7 +53,16 @@ export async function createKitchenStationAction(
     p_outlet_id: parsed.data.outletId,
     p_name: parsed.data.name,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "createKitchenStationAction",
+        error,
+        "Failed to create kitchen station."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/kitchen");
   revalidatePath("/kitchen");
@@ -92,7 +102,16 @@ export async function renameKitchenStationAction(
     p_station_id: parsed.data.stationId,
     p_name: parsed.data.name,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "renameKitchenStationAction",
+        error,
+        "Failed to rename kitchen station."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/kitchen");
   revalidatePath("/kitchen");
@@ -132,7 +151,16 @@ export async function assignItemStationAction(
     p_item_id: parsed.data.itemId,
     p_station_id: parsed.data.stationId,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "assignItemStationAction",
+        error,
+        "Failed to assign item to kitchen station."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/kitchen");
   return { error: null, success: "Item station assignment updated." };

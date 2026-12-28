@@ -12,12 +12,14 @@ import {
   createVariantSchema,
   itemOverrideSchema,
   linkItemModifierGroupSchema,
+  removeComboItemSchema,
   updateItemSchema,
   updateModifierSchema,
   updateVariantSchema,
   variantOverrideSchema,
 } from "@/shared/menu/schemas";
 import { createSupabaseServerClient } from "@/shared/supabase/server";
+import { sanitizeAdminError } from "./admin-error";
 
 export interface MenuActionState {
   error: string | null;
@@ -55,7 +57,12 @@ export async function createCategoryAction(
     name: parsed.data.name,
     sort_order: parsed.data.sortOrder,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("createCategoryAction", error, "Failed to create category."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -93,7 +100,12 @@ export async function createItemAction(
     gst_rate_bps: parsed.data.gstRateBps,
     is_veg: parsed.data.isVeg,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("createItemAction", error, "Failed to create menu item."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -127,7 +139,51 @@ export async function createVariantAction(
     price_paise: parsed.data.pricePaise,
     sort_order: parsed.data.sortOrder,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    if (error.message?.includes("used in a combo without a variant_id")) {
+      console.error("[createVariantAction]", error);
+      const [itemRes, comboLinksRes] = await Promise.all([
+        supabase
+          .from("menu_items")
+          .select("name")
+          .eq("id", parsed.data.itemId)
+          .eq("tenant_id", membership.tenantId)
+          .maybeSingle(),
+        supabase
+          .from("combo_items")
+          .select("combo_id")
+          .eq("item_id", parsed.data.itemId)
+          .eq("tenant_id", membership.tenantId)
+          .is("variant_id", null),
+      ]);
+      const comboIds = (comboLinksRes.data ?? []).map((c) => c.combo_id);
+      const combosRes =
+        comboIds.length > 0
+          ? await supabase
+              .from("combos")
+              .select("name")
+              .in("id", comboIds)
+              .eq("tenant_id", membership.tenantId)
+          : { data: [] as Array<{ name: string }> };
+
+      const itemName = itemRes.data?.name ?? "This item";
+      const comboNames = (combosRes.data ?? []).map((c) => c.name).filter(Boolean);
+      if (comboNames.length > 0) {
+        return {
+          error: `${itemName} is part of ${comboNames.join(", ")}. Remove it from the combo, add the sizes, then add it back and choose a size.`,
+          success: null,
+        };
+      }
+      return {
+        error: `${itemName} is part of a combo without a size. Remove it from the combo, add the sizes, then add it back and choose a size.`,
+        success: null,
+      };
+    }
+    return {
+      error: sanitizeAdminError("createVariantAction", error, "Failed to create variant."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -159,7 +215,16 @@ export async function createModifierGroupAction(
     min_select: parsed.data.minSelect,
     max_select: parsed.data.maxSelect,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "createModifierGroupAction",
+        error,
+        "Failed to create modifier group."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -191,7 +256,12 @@ export async function createModifierAction(
     name: parsed.data.name,
     price_delta_paise: parsed.data.priceDeltaPaise,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("createModifierAction", error, "Failed to create modifier."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -221,7 +291,16 @@ export async function linkItemModifierGroupAction(
     item_id: parsed.data.itemId,
     group_id: parsed.data.groupId,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "linkItemModifierGroupAction",
+        error,
+        "Failed to link modifier group."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -255,7 +334,12 @@ export async function createComboAction(
     gst_rate_bps: parsed.data.gstRateBps,
     is_veg: parsed.data.isVeg,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("createComboAction", error, "Failed to create combo."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -305,11 +389,52 @@ export async function addComboItemAction(
     variant_id: parsed.data.variantId ?? null,
     quantity: parsed.data.quantity,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("addComboItemAction", error, "Failed to add item to combo."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
   return { error: null, success: "Item added to combo." };
+}
+
+export async function removeComboItemAction(
+  _prev: MenuActionState,
+  formData: FormData
+): Promise<MenuActionState> {
+  const membership = await requireRouteAccess("/admin");
+  if (membership.role !== "owner") {
+    return { error: "Only owners can edit the shared menu.", success: null };
+  }
+
+  const parsed = removeComboItemSchema.safeParse({
+    comboId: formData.get("comboId"),
+    itemId: formData.get("itemId"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid combo item", success: null };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("combo_items")
+    .delete()
+    .eq("tenant_id", membership.tenantId)
+    .eq("combo_id", parsed.data.comboId)
+    .eq("item_id", parsed.data.itemId);
+  if (error) {
+    return {
+      error: sanitizeAdminError("removeComboItemAction", error, "Failed to remove item from combo."),
+      success: null,
+    };
+  }
+
+  revalidatePath("/admin/menu");
+  revalidatePath("/pos");
+  return { error: null, success: "Item removed from combo." };
 }
 
 export async function upsertItemOverrideAction(
@@ -340,7 +465,16 @@ export async function upsertItemOverrideAction(
     price_paise: parsed.data.pricePaise,
     is_available: parsed.data.isAvailable,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "upsertItemOverrideAction",
+        error,
+        "Failed to save item outlet override."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -373,7 +507,16 @@ export async function upsertVariantOverrideAction(
     variant_id: parsed.data.variantId,
     price_paise: parsed.data.pricePaise,
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "upsertVariantOverrideAction",
+        error,
+        "Failed to save variant outlet override."
+      ),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -409,7 +552,12 @@ export async function updateItemAction(
     })
     .eq("id", parsed.data.itemId)
     .eq("tenant_id", membership.tenantId);
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("updateItemAction", error, "Failed to update item."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -445,7 +593,12 @@ export async function updateModifierAction(
     })
     .eq("id", parsed.data.modifierId)
     .eq("tenant_id", membership.tenantId);
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("updateModifierAction", error, "Failed to update modifier."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
@@ -475,7 +628,12 @@ export async function updateVariantAction(
     .update({ price_paise: parsed.data.pricePaise })
     .eq("id", parsed.data.variantId)
     .eq("tenant_id", membership.tenantId);
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    return {
+      error: sanitizeAdminError("updateVariantAction", error, "Failed to update variant price."),
+      success: null,
+    };
+  }
 
   revalidatePath("/admin/menu");
   revalidatePath("/pos");

@@ -16,6 +16,7 @@ import {
   EditVariantForm,
   ItemOverrideForm,
   LinkItemModifierGroupForm,
+  RemoveComboItemButton,
   VariantOverrideForm,
 } from "./menu-forms";
 
@@ -782,16 +783,33 @@ export function MenuWorkspace(props: MenuWorkspaceProps) {
                   );
                 }
                 return (
-                  <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
                     {contents.map((ci) => {
                       const itemName = itemById.get(ci.item_id)?.name ?? ci.item_id;
                       const variantName = ci.variant_id
                         ? variantById.get(ci.variant_id)?.name
                         : null;
                       return (
-                        <li key={`${ci.combo_id}-${ci.item_id}-${ci.variant_id ?? "base"}`}>
-                          {ci.quantity} × {itemName}
-                          {variantName ? ` (${variantName})` : ""}
+                        <li
+                          key={`${ci.combo_id}-${ci.item_id}-${ci.variant_id ?? "base"}`}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 8,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span>
+                            {ci.quantity} × {itemName}
+                            {variantName ? ` (${variantName})` : ""}
+                          </span>
+                          {props.isOwner ? (
+                            <RemoveComboItemButton
+                              comboId={managingCombo.id}
+                              itemId={ci.item_id}
+                            />
+                          ) : null}
                         </li>
                       );
                     })}

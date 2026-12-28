@@ -16,6 +16,7 @@ vi.mock("./menu-actions", () => ({
   linkItemModifierGroupAction: vi.fn(),
   createComboAction: vi.fn(),
   addComboItemAction: vi.fn(),
+  removeComboItemAction: vi.fn(),
   upsertItemOverrideAction: vi.fn(),
   upsertVariantOverrideAction: vi.fn(),
 }));
@@ -84,5 +85,24 @@ describe("MenuWorkspace", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Outlet Overrides/i }));
     expect(screen.getByRole("button", { name: "Add Item Override" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Variant Override" })).toBeInTheDocument();
+  });
+
+  it("shows owner-only Remove button with confirmation in combo dialog and requires variant when item has variants", () => {
+    const { rerender } = render(<MenuWorkspace {...baseProps} isOwner={true} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Combos/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+
+    // Variant select is required because item-1 has variants
+    const variantSelect = screen.getByLabelText(/Variant/i) as HTMLSelectElement;
+    expect(variantSelect.required).toBe(true);
+
+    // Owner sees Remove -> Confirm Remove
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByRole("button", { name: "Confirm Remove" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+
+    // Non-owner does not see Manage/Remove
+    rerender(<MenuWorkspace {...baseProps} isOwner={false} />);
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
   });
 });

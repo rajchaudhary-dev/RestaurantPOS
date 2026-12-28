@@ -85,6 +85,11 @@ export const addComboItemSchema = z.object({
   quantity: z.coerce.number().int().min(1).default(1),
 });
 
+export const removeComboItemSchema = z.object({
+  comboId: z.string().uuid(),
+  itemId: z.string().uuid(),
+});
+
 export const itemOverrideSchema = z.object({
   outletId: z.string().uuid(),
   itemId: z.string().uuid(),

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRouteAccess } from "@/shared/auth/session";
 import { createSupabaseAdminClient } from "@/shared/supabase/admin";
 import { createSupabaseServerClient } from "@/shared/supabase/server";
+import { sanitizeAdminError } from "./admin-error";
 import { createOutletInputSchema, createStaffInputSchema } from "./staff-schema";
 
 export interface AdminActionState {
@@ -37,7 +38,10 @@ export async function createOutletAction(
   });
 
   if (error) {
-    return { error: error.message, success: null };
+    return {
+      error: sanitizeAdminError("createOutletAction", error, "Failed to create outlet."),
+      success: null,
+    };
   }
 
   revalidatePath("/admin");
@@ -92,7 +96,11 @@ export async function createStaffAction(
 
   if (createUserErr || !createdUser.user) {
     return {
-      error: createUserErr?.message ?? "Failed to create staff user",
+      error: sanitizeAdminError(
+        "createStaffAction:createUser",
+        createUserErr ?? { message: "No user returned" },
+        "Failed to create staff user."
+      ),
       success: null,
     };
   }
@@ -108,7 +116,14 @@ export async function createStaffAction(
 
   if (memberErr) {
     await adminClient.auth.admin.deleteUser(createdUser.user.id);
-    return { error: memberErr.message, success: null };
+    return {
+      error: sanitizeAdminError(
+        "createStaffAction:insertMember",
+        memberErr,
+        "Failed to assign staff role."
+      ),
+      success: null,
+    };
   }
 
   revalidatePath("/admin");

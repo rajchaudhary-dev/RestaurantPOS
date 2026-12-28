@@ -140,6 +140,21 @@ describe("buildComboOrderLine", () => {
     expect(res.ok).toBe(false);
   });
 
+  it("rejects combo when combo has no items", () => {
+    const res = buildComboOrderLine({
+      combo: {
+        id: "combo-1",
+        name: "Empty Combo",
+        pricePaise: 32000,
+        gstRateBps: 500,
+        isAvailable: true,
+      },
+      constituents: [],
+      quantity: 1,
+    });
+    expect(res.ok).toBe(false);
+  });
+
   it("snapshots valid combo line", () => {
     const res = buildComboOrderLine({
       combo: {

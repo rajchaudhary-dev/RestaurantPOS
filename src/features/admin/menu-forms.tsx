@@ -12,6 +12,7 @@ import {
   createModifierGroupAction,
   createVariantAction,
   linkItemModifierGroupAction,
+  removeComboItemAction,
   updateItemAction,
   updateModifierAction,
   updateVariantAction,
@@ -542,15 +543,18 @@ export function AddComboItemForm({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 100px", gap: 8 }}>
         <div className="rp-field" style={{ marginBottom: 0 }}>
           <label htmlFor={`ci-var-${comboId}`} className="rp-label">
-            Variant (optional)
+            {itemVariants.length > 0 ? "Variant (required)" : "Variant (optional)"}
           </label>
           <select
             id={`ci-var-${comboId}`}
             name="variantId"
             defaultValue=""
             className="rp-select rp-select-sm"
+            required={itemVariants.length > 0}
           >
-            <option value="">No variant</option>
+            <option value="">
+              {itemVariants.length > 0 ? "Select a variant..." : "No variant"}
+            </option>
             {itemVariants.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
@@ -577,6 +581,48 @@ export function AddComboItemForm({
       <button type="submit" className="rp-btn rp-btn-sm" disabled={pending}>
         {pending ? "Adding..." : "Add to Combo"}
       </button>
+    </form>
+  );
+}
+
+export function RemoveComboItemButton({
+  comboId,
+  itemId,
+}: {
+  comboId: string;
+  itemId: string;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [state, action, pending] = useActionState(removeComboItemAction, initial);
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        className="rp-btn rp-btn-sm"
+        onClick={() => setConfirming(true)}
+      >
+        Remove
+      </button>
+    );
+  }
+
+  return (
+    <form action={action} style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+      <input type="hidden" name="comboId" value={comboId} />
+      <input type="hidden" name="itemId" value={itemId} />
+      <button type="submit" className="rp-btn rp-btn-primary rp-btn-sm" disabled={pending}>
+        {pending ? "Removing..." : "Confirm Remove"}
+      </button>
+      <button
+        type="button"
+        className="rp-btn rp-btn-sm"
+        disabled={pending}
+        onClick={() => setConfirming(false)}
+      >
+        Cancel
+      </button>
+      {state.error ? <StatusAlert error={state.error} success={null} /> : null}
     </form>
   );
 }
