@@ -66,6 +66,7 @@ export default async function PosPage({
           tables={workspace.tables}
           orders={workspace.orders}
           orderLines={workspace.orderLines}
+          kots={workspace.kots}
           bills={workspace.bills}
           payments={workspace.payments}
           categories={menu.categories}

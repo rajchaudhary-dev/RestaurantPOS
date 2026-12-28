@@ -315,5 +315,49 @@ describe("RLS & RPC KOT status transitions, sent-line lock, cancel_kot_line, and
       p_reason: "Too late",
     });
     expect(cancelBilled.error).not.toBeNull();
+
+    // Kitchen advances KOT to ready -> ready_at is recorded; kitchen cannot mark served, waiter can
+    const { data: kots } = await adminClient
+      .from("kots")
+      .select("id, status")
+      .eq("order_id", ord.data.id);
+    const kotId = kots![0]!.id;
+
+    await adminClient.rpc("advance_kot_status", {
+      p_actor_id: kitchenA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_kot_id: kotId,
+      p_next_status: "preparing",
+    });
+
+    const readyRes = await adminClient.rpc("advance_kot_status", {
+      p_actor_id: kitchenA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_kot_id: kotId,
+      p_next_status: "ready",
+    });
+    expect(readyRes.error).toBeNull();
+    expect((readyRes.data as { ready_at: string | null }).ready_at).toBeTruthy();
+
+    const kitchenServe = await adminClient.rpc("advance_kot_status", {
+      p_actor_id: kitchenA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_kot_id: kotId,
+      p_next_status: "served",
+    });
+    expect(kitchenServe.error).not.toBeNull();
+
+    const waiterServe = await adminClient.rpc("advance_kot_status", {
+      p_actor_id: waiterA1Id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_kot_id: kotId,
+      p_next_status: "served",
+    });
+    expect(waiterServe.error).toBeNull();
+    expect((waiterServe.data as { status: string }).status).toBe("served");
   });
 });

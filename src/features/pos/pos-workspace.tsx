@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPaise, formatPaiseToRupeesInput } from "@/shared/money/units";
+import { createSupabaseBrowserClient } from "@/shared/supabase/client";
 import {
   CheckCircleIcon,
   ErrorIcon,
@@ -17,6 +18,7 @@ import {
   createFloorTableAction,
   createOrderAction,
   generateBillAction,
+  markKotServedAction,
   recordPaymentAction,
   removeOrderLineAction,
   sendToKitchenAction,
@@ -79,6 +81,12 @@ interface PosWorkspaceProps {
     kot_sent_at: string | null;
     status: string;
     cancel_reason: string | null;
+  }>;
+  kots?: Array<{
+    id: string;
+    order_id: string;
+    kot_number: number;
+    status: string;
   }>;
   bills: Array<{
     id: string;
@@ -427,6 +435,31 @@ export function PosWorkspace(props: PosWorkspaceProps) {
     runWithToast(cancelKotLineAction),
     initialState
   );
+  const [, serveKotAction, serveKotPending] = useActionState(
+    runWithToast(markKotServedAction),
+    initialState
+  );
+
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+    const channel = supabase
+      .channel(`pos-kots-${props.outletId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "kots",
+          filter: `outlet_id=eq.${props.outletId}`,
+        },
+        () => router.refresh()
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [props.outletId, router]);
 
   // Rapid-tap lock & dialog state for adding items
   const addingRef = useRef(false);
@@ -637,6 +670,12 @@ export function PosWorkspace(props: PosWorkspaceProps) {
             <div className="rp-pos-tables">
               {props.tables.map((t) => {
                 const tableOrder = props.orders.find((o) => o.table_id === t.id);
+                const hasReadyKot = Boolean(
+                  tableOrder &&
+                    (props.kots ?? []).some(
+                      (k) => k.order_id === tableOrder.id && k.status === "ready"
+                    )
+                );
                 const isSelected =
                   target.kind === "table" && target.tableId === t.id;
                 const sub = tableOrder ? orderSubtotal(tableOrder.id) : 0;
@@ -656,7 +695,7 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                     <div className="rp-label-row" style={{ width: "100%" }}>
                       <strong>{t.name}</strong>
                       <span className="rp-mono" style={{ fontSize: 11 }}>
-                        {t.capacity}p
+                        {hasReadyKot ? "Ready" : `${t.capacity}p`}
                       </span>
                     </div>
                     <span
@@ -1171,6 +1210,52 @@ export function PosWorkspace(props: PosWorkspaceProps) {
               </div>
 
               <hr className="rp-divider-dashed" style={{ margin: "2px 0" }} />
+
+              {/* Kitchen Ticket Statuses & Mark Served */}
+              {(() => {
+                const orderKots = (props.kots ?? []).filter(
+                  (k) => k.order_id === activeOrder.id
+                );
+                if (orderKots.length === 0) return null;
+                return (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    {orderKots.map((kot) => (
+                      <div
+                        key={kot.id}
+                        className="rp-label-row"
+                        style={{ gap: 8, flexWrap: "wrap" }}
+                      >
+                        <span
+                          className={`rp-badge ${
+                            kot.status === "ready"
+                              ? "rp-badge-success"
+                              : "rp-badge-warning"
+                          }`}
+                        >
+                          KOT #{kot.kot_number} {kot.status.toUpperCase()}
+                        </span>
+                        {kot.status === "ready" ? (
+                          <form action={serveKotAction}>
+                            <input
+                              type="hidden"
+                              name="outletId"
+                              value={props.outletId}
+                            />
+                            <input type="hidden" name="kotId" value={kot.id} />
+                            <button
+                              type="submit"
+                              className="rp-btn rp-btn-primary rp-btn-sm"
+                              disabled={serveKotPending}
+                            >
+                              {serveKotPending ? "Serving..." : "Mark Served"}
+                            </button>
+                          </form>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* Order Lines */}
               <ul

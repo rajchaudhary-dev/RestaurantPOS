@@ -60,6 +60,7 @@ export default async function KitchenPage({
       {activeOutletId ? (
         <KitchenDisplay
           outletId={activeOutletId}
+          role={membership.role}
           stations={data.stations}
           kots={data.kots}
           kotLines={data.kotLines}

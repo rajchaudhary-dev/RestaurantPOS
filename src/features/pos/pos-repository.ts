@@ -16,13 +16,14 @@ export async function getPosWorkspaceData(outletId: string | null) {
       tables: [],
       orders: [],
       orderLines: [],
+      kots: [],
       bills: [],
       payments: [],
     };
   }
 
   const supabase = await createSupabaseServerClient();
-  const [tablesRes, ordersRes, linesRes, billsRes, paymentsRes] =
+  const [tablesRes, ordersRes, linesRes, kotsRes, billsRes, paymentsRes] =
     await Promise.all([
       supabase
         .from("floor_tables")
@@ -43,6 +44,12 @@ export async function getPosWorkspaceData(outletId: string | null) {
         .eq("outlet_id", outletId)
         .order("created_at"),
       supabase
+        .from("kots")
+        .select("id, order_id, kot_number, status")
+        .eq("outlet_id", outletId)
+        .in("status", ["new", "preparing", "ready"])
+        .order("kot_number"),
+      supabase
         .from("bills")
         .select(
           "id, order_id, bill_number, subtotal_paise, discount_paise, discount_reason, cgst_paise, sgst_paise, total_paise, status"
@@ -61,6 +68,7 @@ export async function getPosWorkspaceData(outletId: string | null) {
     tables: tablesRes.data ?? [],
     orders: ordersRes.data ?? [],
     orderLines: linesRes.data ?? [],
+    kots: kotsRes.data ?? [],
     bills: billsRes.data ?? [],
     payments: paymentsRes.data ?? [],
   };

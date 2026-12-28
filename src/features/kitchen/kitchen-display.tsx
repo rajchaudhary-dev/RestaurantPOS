@@ -9,6 +9,7 @@ import { advanceKotStatusAction, type KitchenActionState } from "./actions";
 
 interface KitchenDisplayProps {
   outletId: string;
+  role?: string;
   stations: Array<{ id: string; name: string; is_default: boolean }>;
   kots: Array<{
     id: string;
@@ -17,6 +18,7 @@ interface KitchenDisplayProps {
     kot_number: number;
     status: string;
     created_at: string;
+    ready_at?: string | null;
   }>;
   kotLines: Array<{
     id: string;
@@ -35,8 +37,15 @@ interface KitchenDisplayProps {
 
 const initial: KitchenActionState = { error: null };
 
-function getElapsedMinutes(createdAt: string, nowMs: number): number {
-  return Math.max(0, Math.floor((nowMs - Date.parse(createdAt)) / 60000));
+function getElapsedMinutes(createdAt: string, endMs: number): number {
+  return Math.max(0, Math.floor((endMs - Date.parse(createdAt)) / 60000));
+}
+
+function formatElapsed(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  return `${hours}h ${rem}m`;
 }
 
 function formatModifierNames(modifiers: unknown): string {
@@ -61,10 +70,36 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
   const router = useRouter();
   const [stationFilter, setStationFilter] = useState<string>("all");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const storageKey = `rp-dismissed-cancelled-kots:${props.outletId}`;
+  const [dismissedCancelledIds, setDismissedCancelledIds] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed)
+        ? new Set(parsed.filter((v): v is string => typeof v === "string"))
+        : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const [state, action, pending] = useActionState(
     advanceKotStatusAction,
     initial
   );
+
+  const dismissCancelledKot = (kotId: string) => {
+    setDismissedCancelledIds((prev) => {
+      const next = new Set(prev);
+      next.add(kotId);
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify([...next]));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 15000);
@@ -110,10 +145,12 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
     };
   }, [props.outletId, router]);
 
-  const visibleKots =
-    stationFilter === "all"
-      ? props.kots
-      : props.kots.filter((k) => k.station_id === stationFilter);
+  const visibleKots = props.kots.filter((k) => {
+    if (k.status === "cancelled" && dismissedCancelledIds.has(k.id)) {
+      return false;
+    }
+    return stationFilter === "all" || k.station_id === stationFilter;
+  });
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
@@ -184,7 +221,11 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
             ? props.tables.find((t) => t.id === order.table_id)?.name ?? "Table"
             : "Takeaway";
           const lines = props.kotLines.filter((l) => l.kot_id === kot.id);
-          const mins = getElapsedMinutes(kot.created_at, nowMs);
+          const endMs =
+            kot.status === "ready" && kot.ready_at
+              ? Date.parse(kot.ready_at)
+              : nowMs;
+          const mins = getElapsedMinutes(kot.created_at, endMs);
           const isOverdue =
             mins >= 20 && kot.status !== "ready" && kot.status !== "cancelled";
           const isDone = kot.status === "ready" || kot.status === "cancelled";
@@ -212,7 +253,9 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
                       <span className="rp-badge rp-badge-error">CANCELLED</span>
                     ) : null}
                   </div>
-                  <span className={getTimerBadgeClass(mins)}>{mins}m</span>
+                  <span className={getTimerBadgeClass(mins)}>
+                    {formatElapsed(mins)}
+                  </span>
                 </header>
 
                 <div className="rp-muted" style={{ fontSize: 12 }}>
@@ -331,12 +374,41 @@ export function KitchenDisplay(props: KitchenDisplayProps) {
                 ) : null}
 
                 {kot.status === "ready" ? (
+                  props.role && props.role !== "kitchen" ? (
+                    <form action={action}>
+                      <input
+                        type="hidden"
+                        name="outletId"
+                        value={props.outletId}
+                      />
+                      <input type="hidden" name="kotId" value={kot.id} />
+                      <input type="hidden" name="nextStatus" value="served" />
+                      <button
+                        type="submit"
+                        className="rp-btn rp-btn-primary rp-btn-full"
+                        disabled={pending}
+                      >
+                        {pending ? "Updating..." : "Mark Served"}
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className="rp-btn rp-btn-full"
+                      disabled
+                    >
+                      Ready for Pickup
+                    </button>
+                  )
+                ) : null}
+
+                {kot.status === "cancelled" ? (
                   <button
                     type="button"
-                    className="rp-btn rp-btn-full"
-                    disabled
+                    className="rp-btn rp-btn-sm rp-btn-full"
+                    onClick={() => dismissCancelledKot(kot.id)}
                   >
-                    Ready for Pickup
+                    Got it
                   </button>
                 ) : null}
               </div>

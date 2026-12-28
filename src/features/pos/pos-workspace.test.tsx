@@ -7,6 +7,19 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
+vi.mock("@/shared/supabase/client", () => ({
+  createSupabaseBrowserClient: () => {
+    const channel = {
+      on: () => channel,
+      subscribe: () => channel,
+    };
+    return {
+      channel: () => channel,
+      removeChannel: vi.fn(),
+    };
+  },
+}));
+
 vi.mock("./actions", () => ({
   addOrderLineAction: vi.fn(),
   applyDiscountAction: vi.fn(),
@@ -14,6 +27,7 @@ vi.mock("./actions", () => ({
   createFloorTableAction: vi.fn(),
   createOrderAction: vi.fn(),
   generateBillAction: vi.fn(),
+  markKotServedAction: vi.fn(),
   recordPaymentAction: vi.fn(),
   removeOrderLineAction: vi.fn(),
   sendToKitchenAction: vi.fn(),
@@ -501,5 +515,25 @@ describe("PosWorkspace Add Line form", () => {
         name: /Also in Burger Feast Combo, ₹280\.00/i,
       })
     ).toBeInTheDocument();
+  });
+
+  it("shows READY KOT status and Mark Served button on /pos order ledger", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="waiter"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "occupied" }]}
+        orders={[{ id: "ord-1", table_id: "t-1", status: "open", notes: "" }]}
+        orderLines={[]}
+        kots={[{ id: "kot-1", order_id: "ord-1", kot_number: 7, status: "ready" }]}
+        bills={[]}
+        payments={[]}
+        items={[]}
+        combos={[]}
+      />
+    );
+
+    expect(screen.getByText(/KOT #7 READY/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark Served" })).toBeInTheDocument();
   });
 });

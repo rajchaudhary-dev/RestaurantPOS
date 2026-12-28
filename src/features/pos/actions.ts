@@ -782,3 +782,40 @@ export async function cancelKotLineAction(
   revalidatePath("/kitchen");
   return { error: null, success: "Line cancelled." };
 }
+
+export async function markKotServedAction(
+  _prev: PosActionState,
+  formData: FormData
+): Promise<PosActionState> {
+  const membership = await requireRouteAccess("/pos");
+  const outletId = await resolveOutletId(membership, formData.get("outletId"));
+  if (!outletId) return { error: "Valid outlet is required", success: null };
+
+  const parsed = z
+    .object({
+      kotId: z.string().uuid("Valid KOT is required"),
+    })
+    .safeParse({
+      kotId: formData.get("kotId"),
+    });
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid KOT",
+      success: null,
+    };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("advance_kot_status", {
+    p_actor_id: membership.userId,
+    p_tenant_id: membership.tenantId,
+    p_outlet_id: outletId,
+    p_kot_id: parsed.data.kotId,
+    p_next_status: "served",
+  });
+  if (error) return { error: error.message, success: null };
+
+  revalidatePath("/pos");
+  revalidatePath("/kitchen");
+  return { error: null, success: "Ticket marked served." };
+}

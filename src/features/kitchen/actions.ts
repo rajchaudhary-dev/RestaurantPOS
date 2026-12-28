@@ -12,7 +12,7 @@ export interface KitchenActionState {
 const advanceKotStatusSchema = z.object({
   outletId: z.string().uuid("Valid outlet is required"),
   kotId: z.string().uuid("Valid KOT is required"),
-  nextStatus: z.enum(["preparing", "ready"]),
+  nextStatus: z.enum(["preparing", "ready", "served"]),
 });
 
 export async function advanceKotStatusAction(
@@ -27,6 +27,10 @@ export async function advanceKotStatusAction(
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid KOT update" };
+  }
+
+  if (parsed.data.nextStatus === "served" && membership.role === "kitchen") {
+    return { error: "Kitchen staff cannot mark tickets served." };
   }
 
   const admin = createSupabaseAdminClient();

@@ -22,7 +22,7 @@ export async function getKitchenDisplayData(outletId: string | null) {
         .order("name"),
       supabase
         .from("kots")
-        .select("id, order_id, station_id, kot_number, status, created_at")
+        .select("id, order_id, station_id, kot_number, status, created_at, ready_at")
         .eq("outlet_id", outletId)
         .in("status", ["new", "preparing", "ready", "cancelled"])
         .order("kot_number", { ascending: true }),
@@ -40,8 +40,7 @@ export async function getKitchenDisplayData(outletId: string | null) {
       supabase
         .from("orders")
         .select("id, table_id")
-        .eq("outlet_id", outletId)
-        .in("status", ["open", "billed", "voided"]),
+        .eq("outlet_id", outletId),
     ]);
 
   return {
