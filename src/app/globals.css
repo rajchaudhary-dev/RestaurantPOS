@@ -864,3 +864,75 @@ a {
     padding: 24px;
   }
 }
+
+/* Menu Workspace (Full-width tabs + >=14px text + native dialogs) */
+.rp-menu-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.rp-menu-workspace > section,
+.rp-menu-workspace .rp-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rp-menu-workspace .rp-tab,
+.rp-menu-workspace .rp-badge,
+.rp-menu-workspace .rp-alert,
+.rp-menu-workspace .rp-table th,
+.rp-menu-workspace .rp-table td,
+.rp-menu-workspace .rp-label,
+.rp-menu-workspace .rp-btn-sm,
+.rp-menu-workspace .rp-muted,
+.rp-dialog,
+.rp-dialog .rp-label,
+.rp-dialog .rp-alert,
+.rp-dialog .rp-btn-sm,
+.rp-dialog .rp-muted {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.rp-menu-workspace .rp-table th.rp-num,
+.rp-menu-workspace .rp-table td.rp-num {
+  text-align: right;
+}
+
+.rp-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  overflow-y: auto;
+}
+
+.rp-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.rp-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+
+.rp-dialog-body {
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+}
