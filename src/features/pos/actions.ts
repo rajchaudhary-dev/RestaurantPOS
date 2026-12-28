@@ -343,7 +343,20 @@ export async function createOrderAction(
     p_notes: parsed.data.notes,
     p_lines: [sqlLine],
   });
-  if (error) return { error: error.message, success: null };
+  if (error) {
+    if (
+      tableId &&
+      (error.code === "23505" ||
+        /active order|already.*order|not available|occupied/i.test(error.message ?? ""))
+    ) {
+      revalidatePath("/pos");
+      return {
+        error: "Another device already opened an order on this table. Loaded the current order.",
+        success: null,
+      };
+    }
+    return { error: error.message, success: null };
+  }
 
   revalidatePath("/pos");
   return { error: null, success: "Order created." };

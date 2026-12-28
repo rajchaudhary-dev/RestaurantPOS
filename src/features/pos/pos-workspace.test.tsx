@@ -1,6 +1,11 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createOrderAction } from "./actions";
 import { PosWorkspace } from "./pos-workspace";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 
 vi.mock("./actions", () => ({
   addOrderLineAction: vi.fn(),
@@ -71,14 +76,16 @@ describe("PosWorkspace Add Line form", () => {
       />
     );
 
-    const addLineBtn = screen.getByRole("button", { name: "Add Line" });
-    const addLineForm = addLineBtn.closest("form");
-    expect(addLineForm).not.toBeNull();
+    // Sidebar dropdowns are removed; clicking Select opens the native <dialog>
+    expect(screen.queryByLabelText("Item")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Or Combo")).not.toBeInTheDocument();
 
-    const scoped = within(addLineForm!);
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    const dialog = screen.getByRole("dialog", { name: /Paneer Tikka/i });
+    const scoped = within(dialog);
     expect(scoped.getByLabelText("Variant")).toBeInTheDocument();
     expect(scoped.getByLabelText(/Extra Cheese/)).toBeInTheDocument();
-    expect(scoped.getByLabelText("Or Combo")).toBeInTheDocument();
+    expect(scoped.getByLabelText("Quantity")).toBeInTheDocument();
     expect(scoped.getByLabelText("Notes")).toBeInTheDocument();
   });
 
@@ -179,5 +186,320 @@ describe("PosWorkspace Add Line form", () => {
 
     const amountInput = screen.getByLabelText("Payment amount (₹)") as HTMLInputElement;
     expect(amountInput.value).toBe("105.10");
+  });
+
+  it("scopes sidebar to selected table and takeaway", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="waiter"
+        tables={[
+          { id: "t-1", name: "T1", capacity: 4, status: "occupied" },
+          { id: "t-2", name: "T2", capacity: 4, status: "available" },
+        ]}
+        orders={[{ id: "ord-1", table_id: "t-1", status: "open", notes: "" }]}
+        orderLines={[
+          {
+            id: "line-1",
+            order_id: "ord-1",
+            name_snapshot: "Paneer Tikka",
+            variant_name_snapshot: "Half",
+            unit_price_paise: 15000,
+            quantity: 1,
+            notes: "",
+            kot_sent_at: null,
+            status: "unsent",
+            cancel_reason: null,
+          },
+        ]}
+        bills={[]}
+        payments={[]}
+        items={[]}
+        combos={[]}
+      />
+    );
+
+    // Selecting available table T2 shows empty state, not T1's order
+    fireEvent.click(screen.getByRole("button", { name: /T2/i }));
+    expect(screen.getByText(/T2 is available/i)).toBeInTheDocument();
+    expect(screen.queryByText("Paneer Tikka (Half)")).not.toBeInTheDocument();
+
+    // Selecting Takeaway shows takeaway empty state
+    fireEvent.click(screen.getByRole("button", { name: /Takeaway/i }));
+    expect(screen.getByText(/No active takeaway order/i)).toBeInTheDocument();
+  });
+
+  it("shows Close Empty Order button only to owner/manager when all sent lines are cancelled", () => {
+    const baseProps = {
+      outletId: "outlet-1",
+      tables: [{ id: "t-1", name: "T1", capacity: 4, status: "occupied" }],
+      orders: [{ id: "ord-1", table_id: "t-1", status: "open", notes: "" }],
+      orderLines: [
+        {
+          id: "line-1",
+          order_id: "ord-1",
+          name_snapshot: "Paneer Tikka",
+          variant_name_snapshot: null,
+          unit_price_paise: 25000,
+          quantity: 1,
+          notes: "",
+          kot_sent_at: "2026-12-28T10:00:00Z",
+          status: "cancelled",
+          cancel_reason: "Out of stock",
+        },
+      ],
+      bills: [],
+      payments: [],
+      items: [],
+      combos: [],
+    };
+
+    const { rerender } = render(<PosWorkspace {...baseProps} role="waiter" />);
+    expect(screen.queryByRole("button", { name: "Close Empty Order" })).not.toBeInTheDocument();
+
+    rerender(<PosWorkspace {...baseProps} role="manager" />);
+    expect(screen.getByRole("button", { name: "Close Empty Order" })).toBeInTheDocument();
+  });
+
+  it("disables adding items when selected table order is billed and explains why", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="cashier"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "occupied" }]}
+        orders={[{ id: "ord-1", table_id: "t-1", status: "billed", notes: "" }]}
+        orderLines={[]}
+        bills={[
+          {
+            id: "bill-1",
+            order_id: "ord-1",
+            bill_number: 1,
+            subtotal_paise: 10000,
+            discount_paise: 0,
+            discount_reason: null,
+            cgst_paise: 250,
+            sgst_paise: 250,
+            total_paise: 10500,
+            status: "unpaid",
+          },
+        ]}
+        payments={[]}
+        items={[
+          {
+            id: "item-1",
+            name: "Masala Chai",
+            effectivePricePaise: 6000,
+            isAvailable: true,
+            is_veg: true,
+            variants: [],
+            modifierGroups: [],
+          },
+        ]}
+        combos={[]}
+      />
+    );
+
+    expect(screen.getByText(/Order is billed/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add" })).toBeDisabled();
+  });
+
+  it("shows single toast, auto-dismisses success after 3s, keeps error until dismissed, and locks rapid taps", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFirst!: (val: { error: string | null; success: string | null }) => void;
+      vi.mocked(createOrderAction).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          })
+      );
+
+      render(
+        <PosWorkspace
+          outletId="outlet-1"
+          role="waiter"
+          tables={[{ id: "t-1", name: "T1", capacity: 4, status: "available" }]}
+          orders={[]}
+          orderLines={[]}
+          bills={[]}
+          payments={[]}
+          items={[
+            {
+              id: "item-1",
+              name: "Masala Chai",
+              effectivePricePaise: 6000,
+              isAvailable: true,
+              is_veg: true,
+              variants: [],
+              modifierGroups: [],
+            },
+            {
+              id: "item-2",
+              name: "Filter Coffee",
+              effectivePricePaise: 8000,
+              isAvailable: true,
+              is_veg: true,
+              variants: [],
+              modifierGroups: [],
+            },
+          ]}
+          combos={[]}
+        />
+      );
+
+      const addButtons = screen.getAllByRole("button", { name: "+ Add" });
+      fireEvent.click(addButtons[0]!);
+
+      // While in-flight, all add buttons are disabled so second tap cannot create a second order
+      for (const btn of screen.getAllByRole("button", { name: "+ Add" })) {
+        expect(btn).toBeDisabled();
+      }
+      fireEvent.click(addButtons[1]!);
+      expect(createOrderAction).toHaveBeenCalledTimes(1);
+
+      // Resolve with success -> status toast appears and auto-dismisses after 3s
+      await act(async () => {
+        resolveFirst({ error: null, success: "Order created." });
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Order created.");
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+      // Trigger an error -> alert toast stays after 3s until dismissed
+      vi.mocked(createOrderAction).mockResolvedValueOnce({
+        error: "Something went wrong",
+        success: null,
+      });
+      await act(async () => {
+        fireEvent.click(screen.getAllByRole("button", { name: "+ Add" })[0]!);
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
+
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("provides a Note button on every item and combo card opening the dialog with quantity and notes", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="waiter"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "available" }]}
+        orders={[]}
+        orderLines={[]}
+        bills={[]}
+        payments={[]}
+        items={[
+          {
+            id: "item-1",
+            name: "Masala Chai",
+            effectivePricePaise: 6000,
+            isAvailable: true,
+            is_veg: true,
+            variants: [],
+            modifierGroups: [],
+          },
+        ]}
+        combos={[
+          {
+            id: "combo-1",
+            name: "Chai Combo",
+            price_paise: 12000,
+            isAvailable: true,
+            items: [{ item_id: "item-1" }],
+          },
+        ]}
+      />
+    );
+
+    const noteButtons = screen.getAllByRole("button", { name: "Note" });
+    expect(noteButtons).toHaveLength(2);
+
+    fireEvent.click(noteButtons[0]!);
+    const dialog = screen.getByRole("dialog", { name: "Masala Chai" });
+    expect(within(dialog).getByLabelText("Quantity")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Notes")).toBeInTheDocument();
+  });
+
+  it("shows 'Also in <combo>, ₹price' on one-tap cards and in dialog, adding combo instead of item", async () => {
+    vi.mocked(createOrderAction).mockClear();
+    vi.mocked(createOrderAction).mockResolvedValue({
+      error: null,
+      success: "Order created.",
+    });
+
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="waiter"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "available" }]}
+        orders={[]}
+        orderLines={[]}
+        bills={[]}
+        payments={[]}
+        items={[
+          {
+            id: "item-1",
+            name: "Masala Chai",
+            effectivePricePaise: 6000,
+            isAvailable: true,
+            is_veg: true,
+            variants: [],
+            modifierGroups: [],
+          },
+          {
+            id: "item-2",
+            name: "Burger",
+            effectivePricePaise: 22000,
+            isAvailable: true,
+            is_veg: false,
+            variants: [{ id: "v-1", name: "Single", effectivePricePaise: 22000 }],
+            modifierGroups: [],
+          },
+        ]}
+        combos={[
+          {
+            id: "combo-1",
+            name: "Burger Feast Combo",
+            price_paise: 28000,
+            isAvailable: true,
+            items: [{ item_id: "item-1" }, { item_id: "item-2" }],
+          },
+        ]}
+      />
+    );
+
+    // One-tap item card shows the combo suggestion link
+    const comboSuggestion = screen.getByRole("button", {
+      name: /Also in Burger Feast Combo, ₹280\.00/i,
+    });
+    await act(async () => {
+      fireEvent.click(comboSuggestion);
+    });
+
+    expect(createOrderAction).toHaveBeenCalledTimes(1);
+    const fd = vi.mocked(createOrderAction).mock.calls[0]![1];
+    expect(fd.get("comboId")).toBe("combo-1");
+    expect(fd.get("itemId")).toBeNull();
+
+    // Item with variants shows combo suggestion inside its dialog
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    const dialog = screen.getByRole("dialog", { name: "Burger" });
+    expect(
+      within(dialog).getByRole("button", {
+        name: /Also in Burger Feast Combo, ₹280\.00/i,
+      })
+    ).toBeInTheDocument();
   });
 });

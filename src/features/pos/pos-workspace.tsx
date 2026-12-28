@@ -1,9 +1,14 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { formatPaise, formatPaiseToRupeesInput } from "@/shared/money/units";
-import { SearchIcon, ShoppingBagIcon } from "@/shared/ui/icons";
-import { StatusAlert } from "@/shared/ui/status-alert";
+import {
+  CheckCircleIcon,
+  ErrorIcon,
+  SearchIcon,
+  ShoppingBagIcon,
+} from "@/shared/ui/icons";
 import { VegDot } from "@/shared/ui/veg-dot";
 import {
   addOrderLineAction,
@@ -50,6 +55,7 @@ interface PosCombo {
   name: string;
   price_paise: number;
   isAvailable: boolean;
+  items?: Array<{ item_id: string; itemName?: string }>;
 }
 
 interface PosWorkspaceProps {
@@ -97,252 +103,348 @@ interface PosWorkspaceProps {
   combos: PosCombo[];
 }
 
-function OrderLineFields({
-  items,
-  combos,
-  selectedItemId,
-  onSelectItemId,
-  selectedComboId,
-  onSelectComboId,
+type DialogTarget =
+  | { kind: "item"; item: PosMenuItem }
+  | { kind: "combo"; combo: PosCombo }
+  | null;
+
+function ItemOptionsDialog({
+  target,
+  matchingCombos,
+  pending,
+  onClose,
+  onSubmit,
 }: {
-  items: PosMenuItem[];
-  combos: PosCombo[];
-  selectedItemId: string;
-  onSelectItemId: (id: string) => void;
-  selectedComboId: string;
-  onSelectComboId: (id: string) => void;
+  target: DialogTarget;
+  matchingCombos: PosCombo[];
+  pending: boolean;
+  onClose: () => void;
+  onSubmit: (formData: FormData) => Promise<boolean>;
 }) {
-  const uid = useId();
-  const selectedItem = items.find((i) => i.id === selectedItemId);
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (target) {
+      if (!el.open) {
+        if (typeof el.showModal === "function") {
+          el.showModal();
+        } else {
+          el.setAttribute("open", "");
+        }
+      }
+    } else if (el.open) {
+      if (typeof el.close === "function") {
+        el.close();
+      } else {
+        el.removeAttribute("open");
+      }
+    }
+  }, [target]);
+
+  if (!target) return null;
+
+  const title = target.kind === "item" ? target.item.name : target.combo.name;
 
   return (
-    <div style={{ display: "grid", gap: 8 }}>
-      <div className="rp-field" style={{ marginBottom: 0 }}>
-        <label htmlFor={`${uid}-item`} className="rp-label">
-          Item
-        </label>
-        <select
-          id={`${uid}-item`}
-          name="itemId"
-          className="rp-select rp-select-sm"
-          value={selectedItemId}
-          onChange={(e) => {
-            onSelectItemId(e.target.value);
-            onSelectComboId("");
-          }}
+    <dialog
+      ref={ref}
+      className="rp-dialog"
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      <div className="rp-dialog-header">
+        <h2 className="rp-h2">{title}</h2>
+        <button
+          type="button"
+          className="rp-btn rp-btn-sm"
+          onClick={onClose}
+          aria-label="Close dialog"
         >
-          {items.map((item) => (
-            <option key={item.id} value={item.id} disabled={!item.isAvailable}>
-              {item.name} ({formatPaise(item.effectivePricePaise)})
-              {!item.isAvailable ? " [Unavailable]" : ""}
-            </option>
-          ))}
-        </select>
+          Close
+        </button>
       </div>
+      <div className="rp-dialog-body">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            const ok = await onSubmit(fd);
+            if (ok) onClose();
+          }}
+          style={{ display: "grid", gap: 12 }}
+        >
+          {target.kind === "item" ? (
+            <input type="hidden" name="itemId" value={target.item.id} />
+          ) : (
+            <input type="hidden" name="comboId" value={target.combo.id} />
+          )}
 
-      {!selectedComboId && selectedItem && selectedItem.variants.length > 0 ? (
-        <div className="rp-field" style={{ marginBottom: 0 }}>
-          <label htmlFor={`${uid}-var`} className="rp-label">
-            Variant
-          </label>
-          <select
-            id={`${uid}-var`}
-            name="variantId"
-            className="rp-select rp-select-sm"
-            required
-          >
-            {selectedItem.variants.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} ({formatPaise(v.effectivePricePaise)})
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
+          {target.kind === "item" && target.item.variants.length > 0 ? (
+            <div className="rp-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="dlg-variant" className="rp-label">
+                Variant
+              </label>
+              <select
+                id="dlg-variant"
+                name="variantId"
+                className="rp-select"
+                required
+              >
+                {target.item.variants.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} ({formatPaise(v.effectivePricePaise)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
-      {!selectedComboId &&
-        selectedItem?.modifierGroups.map((g) => (
-          <fieldset
-            key={g.id}
-            style={{
-              border: "1px solid var(--border)",
-              borderRadius: "var(--radius)",
-              padding: "8px 10px",
-              margin: 0,
-            }}
-          >
-            <legend style={{ fontSize: 12, fontWeight: 600, padding: "0 4px" }}>
-              {g.name} (min {g.min_select}, max {g.max_select})
-            </legend>
-            <div style={{ display: "grid", gap: 4 }}>
-              {g.modifiers.map((m) => (
-                <label
-                  key={m.id}
+          {target.kind === "item"
+            ? target.item.modifierGroups.map((group) => (
+                <fieldset
+                  key={group.id}
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: 13,
-                    opacity: m.is_available ? 1 : 0.5,
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius)",
+                    padding: 10,
+                    margin: 0,
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    name="modifierIds"
-                    value={m.id}
-                    disabled={!m.is_available}
-                  />
-                  <span>
-                    {m.name} (+{formatPaise(m.price_delta_paise)})
-                    {!m.is_available ? " [Unavailable]" : ""}
-                  </span>
-                </label>
+                  <legend
+                    style={{ fontSize: 13, fontWeight: 600, padding: "0 4px" }}
+                  >
+                    {group.name} (min {group.min_select}, max {group.max_select})
+                  </legend>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    {group.modifiers.map((m) => (
+                      <label
+                        key={m.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 14,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          name="modifierIds"
+                          value={m.id}
+                          disabled={!m.is_available}
+                        />
+                        {m.name} (+{formatPaise(m.price_delta_paise)})
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))
+            : null}
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "90px minmax(0, 1fr)",
+              gap: 10,
+            }}
+          >
+            <div className="rp-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="dlg-qty" className="rp-label">
+                Quantity
+              </label>
+              <input
+                id="dlg-qty"
+                name="quantity"
+                type="number"
+                min={1}
+                defaultValue={1}
+                className="rp-input rp-mono"
+                required
+              />
+            </div>
+            <div className="rp-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="dlg-notes" className="rp-label">
+                Notes
+              </label>
+              <input
+                id="dlg-notes"
+                name="notes"
+                maxLength={300}
+                className="rp-input"
+                placeholder="e.g. Less spicy"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="rp-btn rp-btn-primary rp-btn-full"
+            disabled={pending}
+          >
+            {pending ? "Adding..." : "Add to Order"}
+          </button>
+
+          {target.kind === "item" && matchingCombos.length > 0 ? (
+            <div
+              style={{
+                borderTop: "1px dashed var(--border)",
+                paddingTop: 10,
+                display: "grid",
+                gap: 6,
+              }}
+            >
+              {matchingCombos.map((combo) => (
+                <button
+                  key={combo.id}
+                  type="button"
+                  className="rp-btn rp-btn-sm"
+                  disabled={pending}
+                  onClick={async () => {
+                    const fd = new FormData();
+                    fd.set("comboId", combo.id);
+                    fd.set("quantity", "1");
+                    fd.set("notes", "");
+                    const ok = await onSubmit(fd);
+                    if (ok) onClose();
+                  }}
+                >
+                  Also in {combo.name}, {formatPaise(combo.price_paise)}
+                </button>
               ))}
             </div>
-          </fieldset>
-        ))}
-
-      {combos.length > 0 ? (
-        <div className="rp-field" style={{ marginBottom: 0 }}>
-          <label htmlFor={`${uid}-combo`} className="rp-label">
-            Or Combo
-          </label>
-          <select
-            id={`${uid}-combo`}
-            name="comboId"
-            className="rp-select rp-select-sm"
-            value={selectedComboId}
-            onChange={(e) => onSelectComboId(e.target.value)}
-          >
-            <option value="">None (use item above)</option>
-            {combos.map((c) => (
-              <option key={c.id} value={c.id} disabled={!c.isAvailable}>
-                {c.name} ({formatPaise(c.price_paise)})
-                {!c.isAvailable ? " [Unavailable]" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "84px minmax(0, 1fr)",
-          gap: 8,
-        }}
-      >
-        <div className="rp-field" style={{ marginBottom: 0 }}>
-          <label htmlFor={`${uid}-qty`} className="rp-label">
-            Qty
-          </label>
-          <input
-            id={`${uid}-qty`}
-            name="quantity"
-            type="number"
-            min={1}
-            defaultValue={1}
-            className="rp-input rp-input-sm rp-mono"
-            required
-          />
-        </div>
-        <div className="rp-field" style={{ marginBottom: 0 }}>
-          <label htmlFor={`${uid}-notes`} className="rp-label">
-            Notes
-          </label>
-          <input
-            id={`${uid}-notes`}
-            name="notes"
-            className="rp-input rp-input-sm"
-            placeholder="e.g. Less spicy"
-          />
-        </div>
+          ) : null}
+        </form>
       </div>
-    </div>
+    </dialog>
   );
 }
 
+type ToastState = {
+  id: number;
+  kind: "success" | "error";
+  message: string;
+} | null;
+
+type TargetState =
+  | { kind: "table"; tableId: string }
+  | { kind: "takeaway"; takeawayOrderId: string | "__new__" | null };
+
 export function PosWorkspace(props: PosWorkspaceProps) {
+  const router = useRouter();
   const canManage = props.role === "owner" || props.role === "manager";
   const canTakePayment = canManage || props.role === "cashier";
 
+  // Single toast for latest feedback
+  const [toast, setToast] = useState<ToastState>(null);
+
+  useEffect(() => {
+    if (!toast || toast.kind !== "success") return;
+    const timer = setTimeout(() => {
+      setToast(null);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const pushToast = (res: PosActionState) => {
+    if (res.error) {
+      const msg = res.error;
+      setToast((prev) => ({ id: (prev?.id ?? 0) + 1, kind: "error", message: msg }));
+    } else if (res.success) {
+      const msg = res.success;
+      setToast((prev) => ({ id: (prev?.id ?? 0) + 1, kind: "success", message: msg }));
+    }
+  };
+
   // Stable idempotency keys: only rotate after a confirmed success so retries keep the same key.
-  const [orderKey, setOrderKey] = useState(() => crypto.randomUUID());
   const [payKey, setPayKey] = useState(() => crypto.randomUUID());
   const [kotKey, setKotKey] = useState(() => crypto.randomUUID());
 
-  const [tableState, tableAction, tablePending] = useActionState(
-    createFloorTableAction,
-    initialState
-  );
-  const [orderState, orderAction, orderPending] = useActionState(
-    async (prev: PosActionState, fd: FormData) => {
-      const res = await createOrderAction(prev, fd);
-      if (res.success) setOrderKey(crypto.randomUUID());
+  const runWithToast =
+    (fn: (prev: PosActionState, fd: FormData) => Promise<PosActionState>) =>
+    async (prev: PosActionState, fd: FormData): Promise<PosActionState> => {
+      setToast(null);
+      const res = await fn(prev, fd);
+      pushToast(res);
       return res;
-    },
+    };
+
+  const [, tableAction, tablePending] = useActionState(
+    runWithToast(createFloorTableAction),
     initialState
   );
-  const [lineState, lineAction, linePending] = useActionState(
-    addOrderLineAction,
+  const [, qtyAction, qtyPending] = useActionState(
+    runWithToast(updateOrderLineQtyAction),
     initialState
   );
-  const [qtyState, qtyAction, qtyPending] = useActionState(
-    updateOrderLineQtyAction,
+  const [, removeAction, removePending] = useActionState(
+    runWithToast(removeOrderLineAction),
     initialState
   );
-  const [removeState, removeAction, removePending] = useActionState(
-    removeOrderLineAction,
+  const [, transferAction, transferPending] = useActionState(
+    runWithToast(transferOrderTableAction),
     initialState
   );
-  const [transferState, transferAction, transferPending] = useActionState(
-    transferOrderTableAction,
+  const [, billAction, billPending] = useActionState(
+    runWithToast(generateBillAction),
     initialState
   );
-  const [billState, billAction, billPending] = useActionState(
-    generateBillAction,
+  const [, discountAction, discountPending] = useActionState(
+    runWithToast(applyDiscountAction),
     initialState
   );
-  const [discountState, discountAction, discountPending] = useActionState(
-    applyDiscountAction,
-    initialState
-  );
-  const [paymentState, paymentAction, paymentPending] = useActionState(
+  const [, paymentAction, paymentPending] = useActionState(
     async (prev: PosActionState, fd: FormData) => {
+      setToast(null);
       const res = await recordPaymentAction(prev, fd);
       if (res.success) setPayKey(crypto.randomUUID());
+      pushToast(res);
       return res;
     },
     initialState
   );
-  const [voidState, voidAction, voidPending] = useActionState(
-    voidOrderOrBillAction,
+  const [, voidAction, voidPending] = useActionState(
+    runWithToast(voidOrderOrBillAction),
     initialState
   );
-  const [sendKotState, sendKotAction, sendKotPending] = useActionState(
+  const [, sendKotAction, sendKotPending] = useActionState(
     async (prev: PosActionState, fd: FormData) => {
+      setToast(null);
       const res = await sendToKitchenAction(prev, fd);
       if (res.success) setKotKey(crypto.randomUUID());
+      pushToast(res);
       return res;
     },
     initialState
   );
-  const [cancelLineState, cancelLineAction, cancelLinePending] = useActionState(
-    cancelKotLineAction,
+  const [, cancelLineAction, cancelLinePending] = useActionState(
+    runWithToast(cancelKotLineAction),
     initialState
   );
 
-  // UI navigation & filter state
-  const [selectedOrderId, setSelectedOrderId] = useState<string>(
-    props.orders[0]?.id ?? ""
+  // Rapid-tap lock & dialog state for adding items
+  const addingRef = useRef(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [dialogTarget, setDialogTarget] = useState<DialogTarget>(null);
+
+  // Table / Takeaway selection & filter state
+  const [target, setTarget] = useState<TargetState>(() =>
+    props.tables.length > 0
+      ? { kind: "table", tableId: props.tables[0]!.id }
+      : {
+          kind: "takeaway",
+          takeawayOrderId:
+            props.orders.find((o) => o.table_id === null)?.id ?? null,
+        }
   );
-  const [newOrderTableId, setNewOrderTableId] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [menuQuery, setMenuQuery] = useState<string>("");
-  const [selectedItemId, setSelectedItemId] = useState<string>(
-    props.items[0]?.id ?? ""
-  );
-  const [selectedComboId, setSelectedComboId] = useState<string>("");
   const [mobilePane, setMobilePane] = useState<"menu" | "order">("menu");
   const [showAddTable, setShowAddTable] = useState(false);
   const [confirmPanel, setConfirmPanel] = useState<
@@ -356,10 +458,62 @@ export function PosWorkspace(props: PosWorkspaceProps) {
     billPending || discountPending || paymentPending || voidPending;
 
   const availableTables = props.tables.filter((t) => t.status === "available");
+  const takeawayOrders = props.orders.filter((o) => o.table_id === null);
+
+  const selectedTable =
+    target.kind === "table"
+      ? props.tables.find((t) => t.id === target.tableId) ?? null
+      : null;
+
   const activeOrder =
-    props.orders.find((o) => o.id === selectedOrderId) ??
-    props.orders[0] ??
-    null;
+    target.kind === "table"
+      ? props.orders.find((o) => o.table_id === target.tableId) ?? null
+      : target.takeawayOrderId === "__new__"
+        ? null
+        : (target.takeawayOrderId
+            ? takeawayOrders.find((o) => o.id === target.takeawayOrderId)
+            : null) ??
+          takeawayOrders[0] ??
+          null;
+
+  const activeOrderIsBilled = activeOrder?.status === "billed";
+
+  async function handleAddPayload(fd: FormData): Promise<boolean> {
+    if (addingRef.current) return false;
+    if (activeOrderIsBilled) {
+      pushToast({
+        error: "Order is billed — settle or void the bill before adding items.",
+        success: null,
+      });
+      return false;
+    }
+
+    addingRef.current = true;
+    setIsAdding(true);
+    setToast(null);
+    try {
+      fd.set("outletId", props.outletId);
+      if (activeOrder && activeOrder.status === "open") {
+        fd.set("orderId", activeOrder.id);
+        const res = await addOrderLineAction(initialState, fd);
+        pushToast(res);
+        if (res.success) router.refresh();
+        return Boolean(res.success);
+      }
+
+      fd.set("tableId", target.kind === "table" ? target.tableId : "");
+      fd.set("idempotencyKey", crypto.randomUUID());
+      const res = await createOrderAction(initialState, fd);
+      pushToast(res);
+      if (res.success || res.error?.includes("Another device")) {
+        router.refresh();
+      }
+      return Boolean(res.success);
+    } finally {
+      addingRef.current = false;
+      setIsAdding(false);
+    }
+  }
 
   const orderSubtotal = (orderId: string) =>
     props.orderLines
@@ -483,12 +637,8 @@ export function PosWorkspace(props: PosWorkspaceProps) {
             <div className="rp-pos-tables">
               {props.tables.map((t) => {
                 const tableOrder = props.orders.find((o) => o.table_id === t.id);
-                const isSelected = Boolean(
-                  (tableOrder && activeOrder?.id === tableOrder.id) ||
-                    (!tableOrder &&
-                      !activeOrder &&
-                      newOrderTableId === t.id)
-                );
+                const isSelected =
+                  target.kind === "table" && target.tableId === t.id;
                 const sub = tableOrder ? orderSubtotal(tableOrder.id) : 0;
 
                 return (
@@ -499,13 +649,8 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                       isSelected ? "rp-table-tile-active" : ""
                     }`}
                     onClick={() => {
-                      if (tableOrder) {
-                        setSelectedOrderId(tableOrder.id);
-                        setConfirmPanel(null);
-                      } else {
-                        setSelectedOrderId("__new__");
-                        setNewOrderTableId(t.id);
-                      }
+                      setTarget({ kind: "table", tableId: t.id });
+                      setConfirmPanel(null);
                     }}
                   >
                     <div className="rp-label-row" style={{ width: "100%" }}>
@@ -534,13 +679,14 @@ export function PosWorkspace(props: PosWorkspaceProps) {
               <button
                 type="button"
                 className={`rp-table-tile rp-table-tile-takeaway ${
-                  selectedOrderId === "__new__" && newOrderTableId === ""
-                    ? "rp-table-tile-active"
-                    : ""
+                  target.kind === "takeaway" ? "rp-table-tile-active" : ""
                 }`}
                 onClick={() => {
-                  setSelectedOrderId("__new__");
-                  setNewOrderTableId("");
+                  setTarget({
+                    kind: "takeaway",
+                    takeawayOrderId: takeawayOrders[0]?.id ?? null,
+                  });
+                  setConfirmPanel(null);
                 }}
               >
                 <div className="rp-label-row" style={{ width: "100%" }}>
@@ -601,12 +747,6 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                 >
                   {tablePending ? "Adding..." : "Add Table"}
                 </button>
-                <div style={{ width: "100%" }}>
-                  <StatusAlert
-                    error={tableState.error}
-                    success={tableState.success}
-                  />
-                </div>
               </form>
             ) : null}
           </section>
@@ -616,6 +756,17 @@ export function PosWorkspace(props: PosWorkspaceProps) {
             <h2 id="menu-catalog-heading" className="rp-sr-only">
               Menu Catalog
             </h2>
+            {activeOrderIsBilled ? (
+              <div
+                className="rp-alert rp-alert-error"
+                style={{ marginBottom: 12 }}
+                role="note"
+              >
+                <span>
+                  Order is billed — settle or void the bill before adding items.
+                </span>
+              </div>
+            ) : null}
             <div
               style={{
                 display: "flex",
@@ -699,58 +850,114 @@ export function PosWorkspace(props: PosWorkspaceProps) {
               </p>
             ) : (
               <div className="rp-menu-grid">
-                {filteredItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`rp-menu-card ${
-                      !item.isAvailable ? "rp-menu-card-disabled" : ""
-                    }`}
-                  >
-                    <div>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                          marginBottom: 4,
-                        }}
-                      >
-                        <VegDot isVeg={item.is_veg ?? true} />
-                        <strong>{item.name}</strong>
+                {filteredItems.map((item) => {
+                  const hasChoices =
+                    item.variants.length > 0 || item.modifierGroups.length > 0;
+                  const matchingCombos = props.combos.filter(
+                    (c) =>
+                      c.isAvailable &&
+                      c.items?.some((ci) => ci.item_id === item.id)
+                  );
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rp-menu-card ${
+                        !item.isAvailable ? "rp-menu-card-disabled" : ""
+                      }`}
+                    >
+                      <div>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            marginBottom: 4,
+                          }}
+                        >
+                          <VegDot isVeg={item.is_veg ?? true} />
+                          <strong>{item.name}</strong>
+                        </div>
+                        <span className="rp-muted" style={{ fontSize: 12 }}>
+                          {item.variants.length > 0
+                            ? `${item.variants.length} variants`
+                            : "Standard"}
+                          {item.modifierGroups.length > 0
+                            ? ` · ${item.modifierGroups.length} mod group(s)`
+                            : ""}
+                        </span>
+                        {!hasChoices && matchingCombos.length > 0 ? (
+                          <div style={{ marginTop: 4, display: "grid", gap: 2 }}>
+                            {matchingCombos.map((combo) => (
+                              <button
+                                key={combo.id}
+                                type="button"
+                                disabled={isAdding || activeOrderIsBilled}
+                                onClick={() => {
+                                  const fd = new FormData();
+                                  fd.set("comboId", combo.id);
+                                  fd.set("quantity", "1");
+                                  fd.set("notes", "");
+                                  void handleAddPayload(fd);
+                                }}
+                                style={{
+                                  background: "none",
+                                  border: 0,
+                                  padding: 0,
+                                  textAlign: "left",
+                                  fontSize: 12,
+                                  color: "var(--ink-muted)",
+                                  textDecoration: "underline",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                Also in {combo.name}, {formatPaise(combo.price_paise)}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                      <span className="rp-muted" style={{ fontSize: 12 }}>
-                        {item.variants.length > 0
-                          ? `${item.variants.length} variants`
-                          : "Standard"}
-                        {item.modifierGroups.length > 0
-                          ? ` · ${item.modifierGroups.length} mod group(s)`
-                          : ""}
-                      </span>
+                      <div className="rp-label-row" style={{ gap: 6 }}>
+                        <span className="rp-mono" style={{ fontWeight: 700 }}>
+                          {formatPaise(item.effectivePricePaise)}
+                        </span>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          <button
+                            type="button"
+                            className="rp-btn rp-btn-sm"
+                            disabled={!item.isAvailable || isAdding || activeOrderIsBilled}
+                            onClick={() =>
+                              setDialogTarget({ kind: "item", item })
+                            }
+                          >
+                            Note
+                          </button>
+                          <button
+                            type="button"
+                            className="rp-btn rp-btn-sm"
+                            disabled={!item.isAvailable || isAdding || activeOrderIsBilled}
+                            onClick={() => {
+                              if (hasChoices) {
+                                setDialogTarget({ kind: "item", item });
+                              } else {
+                                const fd = new FormData();
+                                fd.set("itemId", item.id);
+                                fd.set("quantity", "1");
+                                fd.set("notes", "");
+                                void handleAddPayload(fd);
+                              }
+                            }}
+                          >
+                            {!item.isAvailable
+                              ? "86'd"
+                              : hasChoices
+                                ? "Select"
+                                : "+ Add"}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <div className="rp-label-row">
-                      <span className="rp-mono" style={{ fontWeight: 700 }}>
-                        {formatPaise(item.effectivePricePaise)}
-                      </span>
-                      <button
-                        type="button"
-                        className="rp-btn rp-btn-sm"
-                        disabled={!item.isAvailable}
-                        onClick={() => {
-                          setSelectedItemId(item.id);
-                          setSelectedComboId("");
-                          setMobilePane("order");
-                        }}
-                      >
-                        {!item.isAvailable
-                          ? "86'd"
-                          : item.variants.length > 0 ||
-                              item.modifierGroups.length > 0
-                            ? "Select"
-                            : "+ Add"}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {filteredCombos.map((combo) => (
                   <div
@@ -772,21 +979,36 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                         <strong>{combo.name}</strong>
                       </div>
                     </div>
-                    <div className="rp-label-row">
+                    <div className="rp-label-row" style={{ gap: 6 }}>
                       <span className="rp-mono" style={{ fontWeight: 700 }}>
                         {formatPaise(combo.price_paise)}
                       </span>
-                      <button
-                        type="button"
-                        className="rp-btn rp-btn-sm"
-                        disabled={!combo.isAvailable}
-                        onClick={() => {
-                          setSelectedComboId(combo.id);
-                          setMobilePane("order");
-                        }}
-                      >
-                        {combo.isAvailable ? "+ Add" : "86'd"}
-                      </button>
+                      <div style={{ display: "flex", gap: 4 }}>
+                        <button
+                          type="button"
+                          className="rp-btn rp-btn-sm"
+                          disabled={!combo.isAvailable || isAdding || activeOrderIsBilled}
+                          onClick={() =>
+                            setDialogTarget({ kind: "combo", combo })
+                          }
+                        >
+                          Note
+                        </button>
+                        <button
+                          type="button"
+                          className="rp-btn rp-btn-sm"
+                          disabled={!combo.isAvailable || isAdding || activeOrderIsBilled}
+                          onClick={() => {
+                            const fd = new FormData();
+                            fd.set("comboId", combo.id);
+                            fd.set("quantity", "1");
+                            fd.set("notes", "");
+                            void handleAddPayload(fd);
+                          }}
+                        >
+                          {combo.isAvailable ? "+ Add" : "86'd"}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -802,123 +1024,90 @@ export function PosWorkspace(props: PosWorkspaceProps) {
           }`}
           aria-label="Order and billing ledger"
         >
-          {/* Active orders quick switcher */}
-          {props.orders.length > 0 ? (
+          {/* Takeaway order switcher (when Takeaway is selected) */}
+          {target.kind === "takeaway" && takeawayOrders.length > 0 ? (
             <div style={{ marginBottom: 12 }}>
               <div className="rp-label-row" style={{ marginBottom: 6 }}>
                 <span className="rp-label">
-                  Active Orders ({props.orders.length})
+                  Takeaway Orders ({takeawayOrders.length})
                 </span>
                 <button
                   type="button"
                   className="rp-btn rp-btn-sm"
                   onClick={() => {
-                    setSelectedOrderId("__new__");
+                    setTarget({ kind: "takeaway", takeawayOrderId: "__new__" });
                     setConfirmPanel(null);
                   }}
                 >
-                  + New Order
+                  + New Takeaway
                 </button>
               </div>
               <div className="rp-tabs">
-                {props.orders.map((ord) => {
-                  const tName =
-                    props.tables.find((t) => t.id === ord.table_id)?.name ??
-                    "Takeaway";
-                  return (
-                    <button
-                      key={ord.id}
-                      type="button"
-                      className={`rp-tab ${
-                        activeOrder?.id === ord.id ? "rp-tab-active" : ""
-                      }`}
-                      onClick={() => {
-                        setSelectedOrderId(ord.id);
-                        setConfirmPanel(null);
-                      }}
-                    >
-                      {tName} ({ord.status})
-                    </button>
-                  );
-                })}
+                {takeawayOrders.map((ord, idx) => (
+                  <button
+                    key={ord.id}
+                    type="button"
+                    className={`rp-tab ${
+                      activeOrder?.id === ord.id ? "rp-tab-active" : ""
+                    }`}
+                    onClick={() => {
+                      setTarget({ kind: "takeaway", takeawayOrderId: ord.id });
+                      setConfirmPanel(null);
+                    }}
+                  >
+                    Takeaway #{idx + 1} ({ord.status})
+                  </button>
+                ))}
               </div>
             </div>
           ) : null}
 
-          <StatusAlert error={orderState.error} success={orderState.success} />
-          <StatusAlert error={lineState.error} success={lineState.success} />
-          <StatusAlert error={qtyState.error} success={qtyState.success} />
-          <StatusAlert error={removeState.error} success={removeState.success} />
-          <StatusAlert
-            error={transferState.error}
-            success={transferState.success}
-          />
-          <StatusAlert
-            error={sendKotState.error}
-            success={sendKotState.success}
-          />
-          <StatusAlert error={billState.error} success={billState.success} />
-          <StatusAlert
-            error={discountState.error}
-            success={discountState.success}
-          />
-          <StatusAlert
-            error={paymentState.error}
-            success={paymentState.success}
-          />
-          <StatusAlert error={voidState.error} success={voidState.success} />
-          <StatusAlert
-            error={cancelLineState.error}
-            success={cancelLineState.success}
-          />
-
-          {/* NEW ORDER FORM (when no active order is selected) */}
-          {!activeOrder || selectedOrderId === "__new__" ? (
-            <form action={orderAction} style={{ display: "grid", gap: 10 }}>
-              <h2 className="rp-h2">New Order</h2>
-              <input type="hidden" name="outletId" value={props.outletId} />
-              <input type="hidden" name="idempotencyKey" value={orderKey} />
-
-              <div className="rp-field" style={{ marginBottom: 0 }}>
-                <label htmlFor="ord-table" className="rp-label">
-                  Table
-                </label>
-                <select
-                  id="ord-table"
-                  name="tableId"
-                  className="rp-select rp-select-sm"
-                  value={newOrderTableId}
-                  onChange={(e) => setNewOrderTableId(e.target.value)}
+          {/* Single Toast for latest feedback */}
+          {toast ? (
+            <div
+              key={toast.id}
+              role={toast.kind === "error" ? "alert" : "status"}
+              aria-live={toast.kind === "error" ? "assertive" : "polite"}
+              className={`rp-alert ${
+                toast.kind === "error" ? "rp-alert-error" : "rp-alert-success"
+              }`}
+              style={{
+                marginBottom: 12,
+                justifyContent: "space-between",
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                {toast.kind === "error" ? (
+                  <ErrorIcon size={18} />
+                ) : (
+                  <CheckCircleIcon size={18} />
+                )}
+                <span>{toast.message}</span>
+              </span>
+              {toast.kind === "error" ? (
+                <button
+                  type="button"
+                  className="rp-btn rp-btn-sm"
+                  onClick={() => setToast(null)}
                 >
-                  <option value="">Takeaway</option>
-                  {availableTables.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  Dismiss
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
-              <OrderLineFields
-                items={props.items}
-                combos={props.combos}
-                selectedItemId={selectedItemId}
-                onSelectItemId={setSelectedItemId}
-                selectedComboId={selectedComboId}
-                onSelectComboId={setSelectedComboId}
-              />
-
-              <button
-                type="submit"
-                className="rp-btn rp-btn-primary rp-btn-full"
-                disabled={
-                  orderPending ||
-                  (props.items.length === 0 && props.combos.length === 0)
-                }
-              >
-                {orderPending ? "Creating Order..." : "Create Order"}
-              </button>
-            </form>
+          {/* EMPTY STATE (when selected table or takeaway has no active order) */}
+          {!activeOrder ? (
+            <div style={{ display: "grid", gap: 10 }}>
+              <h2 className="rp-h2">
+                {selectedTable ? selectedTable.name : "Takeaway"}
+              </h2>
+              <p className="rp-muted" style={{ margin: 0 }}>
+                {selectedTable
+                  ? `${selectedTable.name} is available — tap any menu item to start an order.`
+                  : "No active takeaway order — tap any menu item to start one."}
+              </p>
+            </div>
           ) : (
             /* ACTIVE ORDER & BILL LEDGER */
             <div style={{ display: "grid", gap: 12 }}>
@@ -1196,37 +1385,6 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                 ))}
               </ul>
 
-              {/* Add Line form on open orders */}
-              {activeOrder.status === "open" ? (
-                <form
-                  action={lineAction}
-                  style={{
-                    paddingTop: 10,
-                    borderTop: "1px dashed var(--border)",
-                    display: "grid",
-                    gap: 8,
-                  }}
-                >
-                  <input type="hidden" name="outletId" value={props.outletId} />
-                  <input type="hidden" name="orderId" value={activeOrder.id} />
-                  <OrderLineFields
-                    items={props.items}
-                    combos={props.combos}
-                    selectedItemId={selectedItemId}
-                    onSelectItemId={setSelectedItemId}
-                    selectedComboId={selectedComboId}
-                    onSelectComboId={setSelectedComboId}
-                  />
-                  <button
-                    type="submit"
-                    className="rp-btn rp-btn-full"
-                    disabled={linePending}
-                  >
-                    {linePending ? "Adding..." : "Add Line"}
-                  </button>
-                </form>
-              ) : null}
-
               <hr className="rp-divider-dashed" style={{ margin: "2px 0" }} />
 
               {/* Totals: Open order = Subtotal (before GST) only; Billed = full server CGST/SGST */}
@@ -1489,6 +1647,30 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                 </div>
               ) : null}
 
+              {/* Close Empty Order (all sent lines cancelled) for owner/manager */}
+              {canManage &&
+              activeOrder.status === "open" &&
+              activeOrderLines.length > 0 &&
+              activeOrderLines.every((l) => l.status === "cancelled") &&
+              !activeBill ? (
+                <form action={voidAction}>
+                  <input type="hidden" name="outletId" value={props.outletId} />
+                  <input type="hidden" name="orderId" value={activeOrder.id} />
+                  <input
+                    type="hidden"
+                    name="reason"
+                    value="All sent lines cancelled"
+                  />
+                  <button
+                    type="submit"
+                    className="rp-btn rp-btn-primary rp-btn-full"
+                    disabled={anyMoneyPending}
+                  >
+                    {voidPending ? "Closing..." : "Close Empty Order"}
+                  </button>
+                </form>
+              ) : null}
+
               {/* Void Order with confirmation step */}
               {canManage && activeBillPayments.length === 0 ? (
                 confirmPanel?.kind === "void" &&
@@ -1577,6 +1759,29 @@ export function PosWorkspace(props: PosWorkspaceProps) {
           </button>
         </div>
       ) : null}
+
+      <ItemOptionsDialog
+        key={
+          dialogTarget?.kind === "item"
+            ? `item-${dialogTarget.item.id}`
+            : dialogTarget?.kind === "combo"
+              ? `combo-${dialogTarget.combo.id}`
+              : "closed"
+        }
+        target={dialogTarget}
+        matchingCombos={
+          dialogTarget?.kind === "item"
+            ? props.combos.filter(
+                (c) =>
+                  c.isAvailable &&
+                  c.items?.some((ci) => ci.item_id === dialogTarget.item.id)
+              )
+            : []
+        }
+        pending={isAdding}
+        onClose={() => setDialogTarget(null)}
+        onSubmit={handleAddPayload}
+      />
     </div>
   );
 }
