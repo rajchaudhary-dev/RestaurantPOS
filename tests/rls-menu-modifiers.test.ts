@@ -113,6 +113,14 @@ describe("RLS modifier_groups, modifiers, and item_modifier_groups", () => {
   afterAll(async () => {
     if (!adminClient) return;
     await adminClient
+      .from("order_lines")
+      .delete()
+      .in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient
+      .from("orders")
+      .delete()
+      .in("tenant_id", [tenantAId, tenantBId]);
+    await adminClient
       .from("item_modifier_groups")
       .delete()
       .in("tenant_id", [tenantAId, tenantBId]);
@@ -206,5 +214,58 @@ describe("RLS modifier_groups, modifiers, and item_modifier_groups", () => {
         price_delta_paise: 1000,
       });
     expect(mgrWriteErr).not.toBeNull();
+  });
+
+  it("preserves old order line modifiers_snapshot and unit_price_paise after deleting modifier and group", async () => {
+    const {
+      data: { user: ownerUser },
+    } = await ownerAClient.auth.getUser();
+    const { data: orderData, error: ordErr } = await adminClient.rpc("create_order", {
+      p_actor_id: ownerUser!.id,
+      p_tenant_id: tenantAId,
+      p_outlet_id: outletA1Id,
+      p_table_id: null,
+      p_idempotency_key: `mod-del-${Date.now()}`,
+      p_request_hash: "mod-del-hash",
+      p_notes: "",
+      p_lines: [
+        {
+          item_id: itemAId,
+          variant_id: null,
+          combo_id: null,
+          name_snapshot: "Farmhouse",
+          variant_name_snapshot: null,
+          modifiers_snapshot: [
+            { id: crypto.randomUUID(), name: "Extra Cheese", price_delta_paise: 5000 },
+          ],
+          combo_components_snapshot: [],
+          unit_price_paise: 35000,
+          quantity: 1,
+          gst_rate_bps: 500,
+          notes: "",
+        },
+      ],
+    });
+    expect(ordErr).toBeNull();
+    const orderId = (orderData as { id: string }).id;
+
+    // Owner deletes the modifier group (cascading modifiers and item_modifier_groups)
+    const { error: delErr } = await ownerAClient
+      .from("modifier_groups")
+      .delete()
+      .eq("id", groupAId)
+      .eq("tenant_id", tenantAId);
+    expect(delErr).toBeNull();
+
+    // Old order line keeps its modifiers_snapshot and unit_price_paise
+    const { data: line } = await adminClient
+      .from("order_lines")
+      .select("unit_price_paise, modifiers_snapshot")
+      .eq("order_id", orderId)
+      .single();
+    expect(line?.unit_price_paise).toBe(35000);
+    expect(line?.modifiers_snapshot).toEqual([
+      expect.objectContaining({ name: "Extra Cheese", price_delta_paise: 5000 }),
+    ]);
   });
 });

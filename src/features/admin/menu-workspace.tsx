@@ -4,7 +4,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatGstBps, formatPaise } from "@/shared/money/units";
 import { VegDot } from "@/shared/ui/veg-dot";
 import {
+  deleteModifierAction,
+  deleteModifierGroupAction,
+  removeComboItemAction,
+} from "./menu-actions";
+import {
   AddComboItemForm,
+  ConfirmActionButton,
   CreateCategoryForm,
   CreateComboForm,
   CreateItemForm,
@@ -16,7 +22,6 @@ import {
   EditVariantForm,
   ItemOverrideForm,
   LinkItemModifierGroupForm,
-  RemoveComboItemButton,
   VariantOverrideForm,
 } from "./menu-forms";
 
@@ -163,6 +168,12 @@ function MenuDialog({
 export function MenuWorkspace(props: MenuWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<TabId>("items");
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [confirmTarget, setConfirmTarget] = useState<string | null>(null);
+
+  const closeDialog = () => {
+    setDialog(null);
+    setConfirmTarget(null);
+  };
 
   const outletNameById = new Map(props.outlets.map((o) => [o.id, o.name]));
   const categoryNameById = new Map(props.categories.map((c) => [c.id, c.name]));
@@ -729,35 +740,115 @@ export function MenuWorkspace(props: MenuWorkspaceProps) {
       <MenuDialog
         open={Boolean(managingGroup)}
         title={managingGroup ? `Modifier Group: ${managingGroup.name}` : "Modifier Group"}
-        onClose={() => setDialog(null)}
+        onClose={closeDialog}
       >
         {managingGroup ? (
-          <>
-            <div style={{ display: "grid", gap: 10 }}>
-              <h3 className="rp-h2">Options</h3>
-              {props.modifiers.filter((m) => m.group_id === managingGroup.id).length === 0 ? (
-                <p className="rp-muted" style={{ margin: 0 }}>
-                  No modifier options yet.
-                </p>
-              ) : (
-                props.modifiers
-                  .filter((m) => m.group_id === managingGroup.id)
-                  .map((m) => <EditModifierForm key={m.id} modifier={m} />)
-              )}
-            </div>
-            <hr className="rp-divider-dashed" style={{ margin: 0 }} />
-            <div style={{ display: "grid", gap: 10 }}>
-              <h3 className="rp-h2">Add Option</h3>
-              <CreateModifierForm groupId={managingGroup.id} />
-            </div>
-          </>
+          (() => {
+            const groupMods = props.modifiers.filter(
+              (m) => m.group_id === managingGroup.id
+            );
+            const affectedItemNames = props.itemModifierGroups
+              .filter((l) => l.group_id === managingGroup.id)
+              .map((l) => itemById.get(l.item_id)?.name)
+              .filter((n): n is string => Boolean(n));
+            const groupAffectedText =
+              affectedItemNames.length > 0
+                ? `Affects: ${affectedItemNames.join(", ")}.`
+                : "No items linked.";
+            const modAffectedText =
+              affectedItemNames.length > 0
+                ? `Used by: ${affectedItemNames.join(", ")}.`
+                : "No items linked.";
+
+            return (
+              <>
+                <div style={{ display: "grid", gap: 10 }}>
+                  <h3 className="rp-h2">Options</h3>
+                  {groupMods.length === 0 ? (
+                    <p className="rp-muted" style={{ margin: 0 }}>
+                      No modifier options yet.
+                    </p>
+                  ) : (
+                    groupMods.map((m) => {
+                      const modKey = `mod:${m.id}`;
+                      const isModConfirming = confirmTarget === modKey;
+                      return (
+                        <div key={m.id} style={{ display: "grid", gap: 8 }}>
+                          <div className="rp-modifier-row">
+                            <EditModifierForm modifier={m} />
+                            {props.isOwner ? (
+                              <div className="rp-modifier-row-delete">
+                                {!isModConfirming ? (
+                                  <button
+                                    type="button"
+                                    className="rp-btn rp-btn-danger rp-btn-sm"
+                                    onClick={() => setConfirmTarget(modKey)}
+                                  >
+                                    Delete
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                          {props.isOwner ? (
+                            <ConfirmActionButton
+                              isConfirming={isModConfirming}
+                              onConfirmOpen={() => setConfirmTarget(modKey)}
+                              onConfirmClose={() => setConfirmTarget(null)}
+                              serverAction={deleteModifierAction}
+                              hiddenFields={{ modifierId: m.id }}
+                              idleLabel="Delete"
+                              confirmLabel="Confirm Delete"
+                              pendingLabel="Deleting..."
+                              confirmPrompt={`Delete "${m.name}"? ${modAffectedText}`}
+                              confirmClassName="rp-btn rp-btn-primary rp-btn-sm"
+                              confirmFormClassName="rp-modifier-confirm"
+                              mode="confirm-only"
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+                <hr className="rp-divider-dashed" style={{ margin: 0 }} />
+                <div style={{ display: "grid", gap: 10 }}>
+                  <h3 className="rp-h2">Add Option</h3>
+                  <CreateModifierForm groupId={managingGroup.id} />
+                </div>
+                {props.isOwner ? (
+                  <>
+                    <hr className="rp-divider-dashed" style={{ margin: 0 }} />
+                    <div style={{ justifySelf: "start" }}>
+                      <ConfirmActionButton
+                        isConfirming={confirmTarget === `group:${managingGroup.id}`}
+                        onConfirmOpen={() =>
+                          setConfirmTarget(`group:${managingGroup.id}`)
+                        }
+                        onConfirmClose={() => setConfirmTarget(null)}
+                        serverAction={deleteModifierGroupAction}
+                        hiddenFields={{ groupId: managingGroup.id }}
+                        idleLabel="Delete Group"
+                        confirmLabel="Confirm Delete Group"
+                        pendingLabel="Deleting..."
+                        confirmPrompt={`Delete group "${managingGroup.name}" (${groupMods.length} option${groupMods.length === 1 ? "" : "s"})? ${groupAffectedText}`}
+                        idleClassName="rp-btn rp-btn-danger rp-btn-sm"
+                        confirmClassName="rp-btn rp-btn-primary rp-btn-sm"
+                        onSuccess={closeDialog}
+                      />
+                    </div>
+                  </>
+                ) : null}
+              </>
+            );
+          })()
         ) : null}
       </MenuDialog>
 
       <MenuDialog
         open={dialog?.kind === "add-combo"}
         title="Add Combo"
-        onClose={() => setDialog(null)}
+        onClose={closeDialog}
       >
         <CreateComboForm />
       </MenuDialog>
@@ -765,7 +856,7 @@ export function MenuWorkspace(props: MenuWorkspaceProps) {
       <MenuDialog
         open={Boolean(managingCombo)}
         title={managingCombo ? `Combo Contents: ${managingCombo.name}` : "Combo Contents"}
-        onClose={() => setDialog(null)}
+        onClose={closeDialog}
       >
         {managingCombo ? (
           <>
@@ -789,6 +880,7 @@ export function MenuWorkspace(props: MenuWorkspaceProps) {
                       const variantName = ci.variant_id
                         ? variantById.get(ci.variant_id)?.name
                         : null;
+                      const confirmKey = `combo:${managingCombo.id}:${ci.item_id}`;
                       return (
                         <li
                           key={`${ci.combo_id}-${ci.item_id}-${ci.variant_id ?? "base"}`}
@@ -805,9 +897,18 @@ export function MenuWorkspace(props: MenuWorkspaceProps) {
                             {variantName ? ` (${variantName})` : ""}
                           </span>
                           {props.isOwner ? (
-                            <RemoveComboItemButton
-                              comboId={managingCombo.id}
-                              itemId={ci.item_id}
+                            <ConfirmActionButton
+                              isConfirming={confirmTarget === confirmKey}
+                              onConfirmOpen={() => setConfirmTarget(confirmKey)}
+                              onConfirmClose={() => setConfirmTarget(null)}
+                              serverAction={removeComboItemAction}
+                              hiddenFields={{
+                                comboId: managingCombo.id,
+                                itemId: ci.item_id,
+                              }}
+                              idleLabel="Remove"
+                              confirmLabel="Confirm Remove"
+                              pendingLabel="Removing..."
                             />
                           ) : null}
                         </li>

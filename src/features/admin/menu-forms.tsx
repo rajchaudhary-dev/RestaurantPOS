@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { formatPaiseToRupeesInput } from "@/shared/money/units";
 import { StatusAlert } from "@/shared/ui/status-alert";
 import {
@@ -12,7 +12,6 @@ import {
   createModifierGroupAction,
   createVariantAction,
   linkItemModifierGroupAction,
-  removeComboItemAction,
   updateItemAction,
   updateModifierAction,
   updateVariantAction,
@@ -356,6 +355,17 @@ export function CreateModifierGroupForm() {
 
 export function CreateModifierForm({ groupId }: { groupId: string }) {
   const [state, action, pending] = useActionState(createModifierAction, initial);
+  const [dismissedSuccess, setDismissedSuccess] = useState<string | null>(null);
+  const shownSuccess =
+    state.success && state.success !== dismissedSuccess ? state.success : null;
+
+  useEffect(() => {
+    if (!state.success) return;
+    const msg = state.success;
+    const timer = setTimeout(() => setDismissedSuccess(msg), 3000);
+    return () => clearTimeout(timer);
+  }, [state.success]);
+
   return (
     <form action={action} style={{ display: "grid", gap: 10 }}>
       <input type="hidden" name="groupId" value={groupId} />
@@ -388,7 +398,7 @@ export function CreateModifierForm({ groupId }: { groupId: string }) {
           />
         </div>
       </div>
-      <StatusAlert error={state.error} success={state.success} />
+      <StatusAlert error={state.error} success={shownSuccess} />
       <button type="submit" className="rp-btn rp-btn-sm" disabled={pending}>
         {pending ? "Adding..." : "Add Modifier"}
       </button>
@@ -403,21 +413,13 @@ export function EditModifierForm({
 }) {
   const [state, action, pending] = useActionState(updateModifierAction, initial);
   return (
-    <form
-      action={action}
-      style={{
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) 100px auto auto",
-        gap: 8,
-        alignItems: "center",
-      }}
-    >
+    <form action={action} style={{ display: "contents" }}>
       <input type="hidden" name="modifierId" value={modifier.id} />
       <input
         name="name"
         defaultValue={modifier.name}
         aria-label="Modifier name"
-        className="rp-input rp-input-sm"
+        className="rp-input rp-input-sm rp-modifier-name"
         required
       />
       <input
@@ -429,7 +431,7 @@ export function EditModifierForm({
         className="rp-input rp-input-sm rp-mono"
         required
       />
-      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14 }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, whiteSpace: "nowrap" }}>
         <input name="isAvailable" type="checkbox" defaultChecked={modifier.is_available} /> Available
       </label>
       <button type="submit" className="rp-btn rp-btn-sm" disabled={pending}>
@@ -440,6 +442,91 @@ export function EditModifierForm({
           <StatusAlert error={state.error} success={state.success} />
         </div>
       ) : null}
+    </form>
+  );
+}
+
+export function ConfirmActionButton({
+  isConfirming,
+  onConfirmOpen,
+  onConfirmClose,
+  serverAction,
+  hiddenFields,
+  idleLabel,
+  confirmLabel,
+  pendingLabel,
+  confirmPrompt,
+  idleClassName = "rp-btn rp-btn-sm",
+  confirmClassName = "rp-btn rp-btn-primary rp-btn-sm",
+  confirmFormClassName,
+  mode = "both",
+  onSuccess,
+}: {
+  isConfirming: boolean;
+  onConfirmOpen: () => void;
+  onConfirmClose: () => void;
+  serverAction: (prev: MenuActionState, formData: FormData) => Promise<MenuActionState>;
+  hiddenFields: Record<string, string>;
+  idleLabel: string;
+  confirmLabel: string;
+  pendingLabel: string;
+  confirmPrompt?: string;
+  idleClassName?: string;
+  confirmClassName?: string;
+  confirmFormClassName?: string;
+  mode?: "both" | "confirm-only";
+  onSuccess?: () => void;
+}) {
+  const [state, action, pending] = useActionState(
+    async (prev: MenuActionState, fd: FormData) => {
+      const res = await serverAction(prev, fd);
+      if (res.success) {
+        onConfirmClose();
+        onSuccess?.();
+      }
+      return res;
+    },
+    initial
+  );
+
+  if (!isConfirming) {
+    if (mode === "confirm-only") return null;
+    return (
+      <div style={{ display: "inline-grid", gap: 4 }}>
+        <button type="button" className={idleClassName} onClick={onConfirmOpen}>
+          {idleLabel}
+        </button>
+        {state.error ? <StatusAlert error={state.error} success={null} /> : null}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      action={action}
+      className={confirmFormClassName}
+      style={confirmFormClassName ? undefined : { display: "grid", gap: 6 }}
+    >
+      {Object.entries(hiddenFields).map(([key, val]) => (
+        <input key={key} type="hidden" name={key} value={val} />
+      ))}
+      {confirmPrompt ? (
+        <p style={{ margin: 0, fontSize: 14 }}>{confirmPrompt}</p>
+      ) : null}
+      <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <button type="submit" className={confirmClassName} disabled={pending}>
+          {pending ? pendingLabel : confirmLabel}
+        </button>
+        <button
+          type="button"
+          className="rp-btn rp-btn-sm"
+          disabled={pending}
+          onClick={onConfirmClose}
+        >
+          Cancel
+        </button>
+      </div>
+      {state.error ? <StatusAlert error={state.error} success={null} /> : null}
     </form>
   );
 }
@@ -581,48 +668,6 @@ export function AddComboItemForm({
       <button type="submit" className="rp-btn rp-btn-sm" disabled={pending}>
         {pending ? "Adding..." : "Add to Combo"}
       </button>
-    </form>
-  );
-}
-
-export function RemoveComboItemButton({
-  comboId,
-  itemId,
-}: {
-  comboId: string;
-  itemId: string;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const [state, action, pending] = useActionState(removeComboItemAction, initial);
-
-  if (!confirming) {
-    return (
-      <button
-        type="button"
-        className="rp-btn rp-btn-sm"
-        onClick={() => setConfirming(true)}
-      >
-        Remove
-      </button>
-    );
-  }
-
-  return (
-    <form action={action} style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-      <input type="hidden" name="comboId" value={comboId} />
-      <input type="hidden" name="itemId" value={itemId} />
-      <button type="submit" className="rp-btn rp-btn-primary rp-btn-sm" disabled={pending}>
-        {pending ? "Removing..." : "Confirm Remove"}
-      </button>
-      <button
-        type="button"
-        className="rp-btn rp-btn-sm"
-        disabled={pending}
-        onClick={() => setConfirming(false)}
-      >
-        Cancel
-      </button>
-      {state.error ? <StatusAlert error={state.error} success={null} /> : null}
     </form>
   );
 }

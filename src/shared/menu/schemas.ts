@@ -66,6 +66,14 @@ export const updateModifierSchema = z.object({
   isAvailable: z.boolean(),
 });
 
+export const deleteModifierSchema = z.object({
+  modifierId: z.string().uuid("Valid modifier is required"),
+});
+
+export const deleteModifierGroupSchema = z.object({
+  groupId: z.string().uuid("Valid modifier group is required"),
+});
+
 export const linkItemModifierGroupSchema = z.object({
   itemId: z.string().uuid(),
   groupId: z.string().uuid(),

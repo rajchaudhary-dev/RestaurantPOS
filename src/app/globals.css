@@ -936,3 +936,36 @@ a {
   display: grid;
   gap: 16px;
 }
+
+.rp-modifier-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px auto auto 72px;
+  gap: 8px;
+  align-items: center;
+}
+
+.rp-modifier-row-delete {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.rp-modifier-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-low);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 640px) {
+  .rp-modifier-row {
+    grid-template-columns: minmax(0, 1fr) auto auto 72px;
+  }
+  .rp-modifier-name {
+    grid-column: 1 / -1;
+  }
+}

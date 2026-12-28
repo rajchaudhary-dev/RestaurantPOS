@@ -10,6 +10,8 @@ import {
   createModifierGroupSchema,
   createModifierSchema,
   createVariantSchema,
+  deleteModifierGroupSchema,
+  deleteModifierSchema,
   itemOverrideSchema,
   linkItemModifierGroupSchema,
   removeComboItemSchema,
@@ -638,4 +640,142 @@ export async function updateVariantAction(
   revalidatePath("/admin/menu");
   revalidatePath("/pos");
   return { error: null, success: "Variant price updated." };
+}
+
+export async function deleteModifierAction(
+  _prev: MenuActionState,
+  formData: FormData
+): Promise<MenuActionState> {
+  const membership = await requireRouteAccess("/admin");
+  if (membership.role !== "owner") {
+    return { error: "Only owners can edit the shared menu.", success: null };
+  }
+
+  const parsed = deleteModifierSchema.safeParse({
+    modifierId: formData.get("modifierId"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid modifier", success: null };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: mod, error: modErr } = await supabase
+    .from("modifiers")
+    .select("id, name, group_id, is_available")
+    .eq("id", parsed.data.modifierId)
+    .eq("tenant_id", membership.tenantId)
+    .maybeSingle();
+
+  if (modErr) {
+    return {
+      error: sanitizeAdminError("deleteModifierAction:lookup", modErr, "Failed to look up modifier."),
+      success: null,
+    };
+  }
+  if (!mod) {
+    return { error: "Modifier not found or already deleted.", success: null };
+  }
+
+  const [{ data: group, error: groupErr }, { count: availableCount, error: countErr }] =
+    await Promise.all([
+      supabase
+        .from("modifier_groups")
+        .select("id, name, min_select")
+        .eq("id", mod.group_id)
+        .eq("tenant_id", membership.tenantId)
+        .maybeSingle(),
+      supabase
+        .from("modifiers")
+        .select("id", { count: "exact", head: true })
+        .eq("group_id", mod.group_id)
+        .eq("tenant_id", membership.tenantId)
+        .eq("is_available", true),
+    ]);
+
+  if (groupErr || countErr) {
+    return {
+      error: sanitizeAdminError(
+        "deleteModifierAction:groupCheck",
+        groupErr ?? countErr ?? { message: "Group lookup failed" },
+        "Failed to verify modifier group minimum."
+      ),
+      success: null,
+    };
+  }
+
+  if (group && group.min_select > 0) {
+    const remainingAvailable = mod.is_available
+      ? (availableCount ?? 0) - 1
+      : (availableCount ?? 0);
+    if (remainingAvailable < group.min_select) {
+      return {
+        error: `Cannot delete "${mod.name}": group "${group.name}" requires at least ${group.min_select} available option(s).`,
+        success: null,
+      };
+    }
+  }
+
+  const { data: deleted, error: delErr } = await supabase
+    .from("modifiers")
+    .delete()
+    .eq("id", parsed.data.modifierId)
+    .eq("tenant_id", membership.tenantId)
+    .select("id");
+
+  if (delErr) {
+    return {
+      error: sanitizeAdminError("deleteModifierAction:delete", delErr, "Failed to delete modifier."),
+      success: null,
+    };
+  }
+  if (!deleted || deleted.length === 0) {
+    return { error: "Modifier not found or already deleted.", success: null };
+  }
+
+  revalidatePath("/admin/menu");
+  revalidatePath("/pos");
+  return { error: null, success: `Modifier "${mod.name}" deleted.` };
+}
+
+export async function deleteModifierGroupAction(
+  _prev: MenuActionState,
+  formData: FormData
+): Promise<MenuActionState> {
+  const membership = await requireRouteAccess("/admin");
+  if (membership.role !== "owner") {
+    return { error: "Only owners can edit the shared menu.", success: null };
+  }
+
+  const parsed = deleteModifierGroupSchema.safeParse({
+    groupId: formData.get("groupId"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid modifier group", success: null };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: deleted, error } = await supabase
+    .from("modifier_groups")
+    .delete()
+    .eq("id", parsed.data.groupId)
+    .eq("tenant_id", membership.tenantId)
+    .select("id, name");
+
+  if (error) {
+    return {
+      error: sanitizeAdminError(
+        "deleteModifierGroupAction",
+        error,
+        "Failed to delete modifier group."
+      ),
+      success: null,
+    };
+  }
+  if (!deleted || deleted.length === 0) {
+    return { error: "Modifier group not found or already deleted.", success: null };
+  }
+
+  revalidatePath("/admin/menu");
+  revalidatePath("/pos");
+  return { error: null, success: `Modifier group "${deleted[0]!.name}" deleted.` };
 }

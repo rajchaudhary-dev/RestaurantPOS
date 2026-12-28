@@ -27,6 +27,8 @@ import {
   addComboItemAction,
   createCategoryAction,
   createVariantAction,
+  deleteModifierAction,
+  deleteModifierGroupAction,
   removeComboItemAction,
   updateItemAction,
   updateModifierAction,
@@ -35,6 +37,7 @@ import {
 
 const VALID_UUID = "00000000-0000-4000-8000-000000000010";
 const COMBO_UUID = "00000000-0000-4000-8000-000000000020";
+const GROUP_UUID = "00000000-0000-4000-8000-000000000030";
 
 describe("Admin menu edit actions role checks", () => {
   it.each(["manager", "cashier", "waiter"] as const)(
@@ -198,5 +201,181 @@ describe("Admin menu edit actions role checks", () => {
     expect(res.error).not.toContain("duplicate key");
     expect(consoleSpy).toHaveBeenCalled();
     consoleSpy.mockRestore();
+  });
+
+  it("denies non-owners from deleting a modifier or modifier group", async () => {
+    mockRole = "manager";
+    fromMock.mockClear();
+
+    const mFd = new FormData();
+    mFd.set("modifierId", VALID_UUID);
+    const gFd = new FormData();
+    gFd.set("groupId", GROUP_UUID);
+
+    const [r1, r2] = await Promise.all([
+      deleteModifierAction({ error: null, success: null }, mFd),
+      deleteModifierGroupAction({ error: null, success: null }, gFd),
+    ]);
+
+    expect(r1.error).toMatch(/Only owners/i);
+    expect(r2.error).toMatch(/Only owners/i);
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks deleting a modifier if remaining available options would be below min_select", async () => {
+    mockRole = "owner";
+    fromMock.mockReset();
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "modifiers") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: VALID_UUID,
+                    name: "Mild",
+                    group_id: GROUP_UUID,
+                    is_available: true,
+                  },
+                }),
+              }),
+            }),
+            // count query for available modifiers
+            eq2: undefined,
+          }),
+        };
+      }
+      return {};
+    });
+
+    // Build a chainable mock supporting both single lookup and available count
+    fromMock.mockImplementation((table: string) => {
+      if (table === "modifiers") {
+        return {
+          select: (cols: string) => {
+            if (cols === "id") {
+              // available count query: .eq("group_id", ...).eq("tenant_id", ...).eq("is_available", true)
+              return {
+                eq: () => ({
+                  eq: () => ({
+                    eq: async () => ({ count: 1 }),
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: VALID_UUID,
+                      name: "Mild",
+                      group_id: GROUP_UUID,
+                      is_available: true,
+                    },
+                  }),
+                }),
+              }),
+            };
+          },
+        };
+      }
+      if (table === "modifier_groups") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: GROUP_UUID, name: "Spice Level", min_select: 1 },
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const fd = new FormData();
+    fd.set("modifierId", VALID_UUID);
+    const res = await deleteModifierAction({ error: null, success: null }, fd);
+    expect(res.error).toMatch(/requires at least 1/i);
+  });
+
+  it("returns an error when deleting a modifier or group affects zero rows", async () => {
+    mockRole = "owner";
+    fromMock.mockReset();
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "modifiers") {
+        return {
+          select: (cols: string) => {
+            if (cols === "id") {
+              return {
+                eq: () => ({
+                  eq: () => ({
+                    eq: async () => ({ count: 0 }),
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data: {
+                      id: VALID_UUID,
+                      name: "Mild",
+                      group_id: GROUP_UUID,
+                      is_available: false,
+                    },
+                  }),
+                }),
+              }),
+            };
+          },
+          delete: () => ({
+            eq: () => ({
+              eq: () => ({
+                select: async () => ({ data: [], error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "modifier_groups") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: GROUP_UUID, name: "Spice Level", min_select: 0 },
+                }),
+              }),
+            }),
+          }),
+          delete: () => ({
+            eq: () => ({
+              eq: () => ({
+                select: async () => ({ data: [], error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const mFd = new FormData();
+    mFd.set("modifierId", VALID_UUID);
+    const r1 = await deleteModifierAction({ error: null, success: null }, mFd);
+    expect(r1.error).toMatch(/not found/i);
+
+    const gFd = new FormData();
+    gFd.set("groupId", GROUP_UUID);
+    const r2 = await deleteModifierGroupAction({ error: null, success: null }, gFd);
+    expect(r2.error).toMatch(/not found/i);
   });
 });

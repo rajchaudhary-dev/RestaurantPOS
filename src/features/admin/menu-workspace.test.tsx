@@ -1,5 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  deleteModifierAction,
+  deleteModifierGroupAction,
+  removeComboItemAction,
+} from "./menu-actions";
 import { MenuWorkspace, type MenuWorkspaceProps } from "./menu-workspace";
 
 afterEach(cleanup);
@@ -13,6 +18,8 @@ vi.mock("./menu-actions", () => ({
   createModifierGroupAction: vi.fn(),
   createModifierAction: vi.fn(),
   updateModifierAction: vi.fn(),
+  deleteModifierAction: vi.fn(),
+  deleteModifierGroupAction: vi.fn(),
   linkItemModifierGroupAction: vi.fn(),
   createComboAction: vi.fn(),
   addComboItemAction: vi.fn(),
@@ -104,5 +111,58 @@ describe("MenuWorkspace", () => {
     // Non-owner does not see Manage/Remove
     rerender(<MenuWorkspace {...baseProps} isOwner={false} />);
     expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+  });
+
+  it("shows owner-only Delete buttons for modifier and group with confirmation naming affected items", () => {
+    const propsWithMods: MenuWorkspaceProps = {
+      ...baseProps,
+      modifierGroups: [
+        { id: "mg-1", name: "Spice Level", min_select: 0, max_select: 1 },
+      ],
+      modifiers: [
+        {
+          id: "mod-1",
+          group_id: "mg-1",
+          name: "Extra Spicy",
+          price_delta_paise: 1000,
+          is_available: true,
+        },
+      ],
+      itemModifierGroups: [{ item_id: "item-1", group_id: "mg-1" }],
+    };
+
+    render(<MenuWorkspace {...propsWithMods} isOwner={true} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Modifiers/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+
+    // Single modifier delete hides Delete button, keeps Save row, and shows right-aligned prompt below
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(deleteModifierAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.getByText(/Delete "Extra Spicy"\? Used by: Paneer Tikka\./i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm Delete" })).toBeInTheDocument();
+
+    // Opening Delete Group closes the previous modifier confirmation (only one open at a time)
+    fireEvent.click(screen.getByRole("button", { name: "Delete Group" }));
+    expect(deleteModifierGroupAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Confirm Delete" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Paneer Tikka/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm Delete Group" })).toBeInTheDocument();
+
+    // Closing and reopening dialog resets confirmation state
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    expect(screen.queryByRole("button", { name: "Confirm Delete Group" })).not.toBeInTheDocument();
+  });
+
+  it("never deletes on a single click for Remove in combo dialog", () => {
+    render(<MenuWorkspace {...baseProps} isOwner={true} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Combos/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(removeComboItemAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Confirm Remove" })).toBeInTheDocument();
   });
 });
