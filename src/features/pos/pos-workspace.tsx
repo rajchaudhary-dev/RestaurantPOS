@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
-import { formatPaise } from "@/shared/menu/schemas";
+import { formatPaise, formatPaiseToRupeesInput } from "@/shared/money/units";
 import { SearchIcon, ShoppingBagIcon } from "@/shared/ui/icons";
 import { StatusAlert } from "@/shared/ui/status-alert";
 import { VegDot } from "@/shared/ui/veg-dot";
@@ -1387,12 +1387,15 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                           <option value="card">Card</option>
                         </select>
                         <input
-                          name="amountPaise"
-                          type="number"
-                          min={1}
-                          max={activeBill.total_paise - activePaidPaise}
-                          defaultValue={activeBill.total_paise - activePaidPaise}
-                          aria-label="Payment amount (paise)"
+                          key={`${activeBill.id}-${activeBill.total_paise - activePaidPaise}`}
+                          name="amount"
+                          type="text"
+                          inputMode="decimal"
+                          defaultValue={formatPaiseToRupeesInput(
+                            activeBill.total_paise - activePaidPaise
+                          )}
+                          aria-label="Payment amount (₹)"
+                          placeholder="Amount (₹)"
                           className="rp-input rp-input-sm rp-mono"
                           required
                         />
@@ -1433,11 +1436,11 @@ export function PosWorkspace(props: PosWorkspaceProps) {
                           value={activeBill.id}
                         />
                         <input
-                          name="discountPaise"
-                          type="number"
-                          min={0}
-                          max={activeBill.subtotal_paise}
-                          placeholder="Discount (paise)"
+                          name="discountAmount"
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="Discount (₹)"
+                          aria-label="Discount amount (₹)"
                           className="rp-input rp-input-sm rp-mono"
                           required
                         />

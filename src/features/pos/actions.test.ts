@@ -40,7 +40,7 @@ describe("POS server actions validation and error surfacing", () => {
     rpcMock.mockClear();
     const fd = new FormData();
     fd.set("billId", "not-a-uuid");
-    fd.set("discountPaise", "abc");
+    fd.set("discountAmount", "abc");
     fd.set("reason", "");
 
     const res = await applyDiscountAction({ error: null, success: null }, fd);
@@ -53,10 +53,44 @@ describe("POS server actions validation and error surfacing", () => {
     const fd = new FormData();
     fd.set("billId", VALID_UUID);
     fd.set("method", "crypto");
-    fd.set("amountPaise", "100");
+    fd.set("amount", "100");
 
     const res = await recordPaymentAction({ error: null, success: null }, fd);
     expect(res.error).toBeTruthy();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("converts exact rupee balance like 105.10 to 10510 paise in recordPaymentAction", async () => {
+    rpcMock.mockClear();
+    rpcMock.mockResolvedValueOnce({ error: null });
+    const fd = new FormData();
+    fd.set("billId", VALID_UUID);
+    fd.set("method", "upi");
+    fd.set("amount", "105.10");
+    fd.set("idempotencyKey", "idem-105-10");
+
+    const res = await recordPaymentAction({ error: null, success: null }, fd);
+    expect(res).toEqual({ error: null, success: "Payment recorded." });
+    expect(rpcMock).toHaveBeenCalledWith(
+      "record_payment",
+      expect.objectContaining({
+        p_bill_id: VALID_UUID,
+        p_method: "upi",
+        p_amount_paise: 10510,
+        p_idempotency_key: "idem-105-10",
+      })
+    );
+  });
+
+  it("rejects 0 payment amount in recordPaymentAction", async () => {
+    rpcMock.mockClear();
+    const fd = new FormData();
+    fd.set("billId", VALID_UUID);
+    fd.set("method", "cash");
+    fd.set("amount", "0");
+
+    const res = await recordPaymentAction({ error: null, success: null }, fd);
+    expect(res.error).toMatch(/greater than ₹0/i);
     expect(rpcMock).not.toHaveBeenCalled();
   });
 

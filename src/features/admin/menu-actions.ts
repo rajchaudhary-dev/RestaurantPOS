@@ -75,8 +75,8 @@ export async function createItemAction(
     categoryId: formData.get("categoryId"),
     name: formData.get("name"),
     description: formData.get("description") ?? "",
-    basePricePaise: formData.get("basePricePaise"),
-    gstRateBps: formData.get("gstRateBps"),
+    basePricePaise: formData.get("basePrice"),
+    gstRateBps: formData.get("gstPercent"),
     isVeg: formData.get("isVeg") === "on",
   });
   if (!parsed.success) {
@@ -112,7 +112,7 @@ export async function createVariantAction(
   const parsed = createVariantSchema.safeParse({
     itemId: formData.get("itemId"),
     name: formData.get("name"),
-    pricePaise: formData.get("pricePaise"),
+    pricePaise: formData.get("price"),
     sortOrder: formData.get("sortOrder") ?? 0,
   });
   if (!parsed.success) {
@@ -178,7 +178,7 @@ export async function createModifierAction(
   const parsed = createModifierSchema.safeParse({
     groupId: formData.get("groupId"),
     name: formData.get("name"),
-    priceDeltaPaise: formData.get("priceDeltaPaise") ?? 0,
+    priceDeltaPaise: formData.get("priceDelta") ?? "0",
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid modifier", success: null };
@@ -239,8 +239,8 @@ export async function createComboAction(
 
   const parsed = createComboSchema.safeParse({
     name: formData.get("name"),
-    pricePaise: formData.get("pricePaise"),
-    gstRateBps: formData.get("gstRateBps"),
+    pricePaise: formData.get("price"),
+    gstRateBps: formData.get("gstPercent"),
     isVeg: formData.get("isVeg") === "on",
   });
   if (!parsed.success) {
@@ -321,7 +321,7 @@ export async function upsertItemOverrideAction(
   const parsed = itemOverrideSchema.safeParse({
     outletId: formData.get("outletId"),
     itemId: formData.get("itemId"),
-    pricePaise: formData.get("pricePaise") ?? "",
+    pricePaise: formData.get("price") ?? "",
     isAvailable: formData.get("isAvailable") === "on",
   });
   if (!parsed.success) {
@@ -356,7 +356,7 @@ export async function upsertVariantOverrideAction(
   const parsed = variantOverrideSchema.safeParse({
     outletId: formData.get("outletId"),
     variantId: formData.get("variantId"),
-    pricePaise: formData.get("pricePaise") ?? "",
+    pricePaise: formData.get("price") ?? "",
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid variant override", success: null };
@@ -392,7 +392,7 @@ export async function updateItemAction(
   const parsed = updateItemSchema.safeParse({
     itemId: formData.get("itemId"),
     name: formData.get("name"),
-    basePricePaise: formData.get("basePricePaise"),
+    basePricePaise: formData.get("basePrice"),
     isAvailable: formData.get("isAvailable") === "on",
   });
   if (!parsed.success) {
@@ -428,7 +428,7 @@ export async function updateModifierAction(
   const parsed = updateModifierSchema.safeParse({
     modifierId: formData.get("modifierId"),
     name: formData.get("name"),
-    priceDeltaPaise: formData.get("priceDeltaPaise"),
+    priceDeltaPaise: formData.get("priceDelta"),
     isAvailable: formData.get("isAvailable") === "on",
   });
   if (!parsed.success) {
@@ -463,7 +463,7 @@ export async function updateVariantAction(
 
   const parsed = updateVariantSchema.safeParse({
     variantId: formData.get("variantId"),
-    pricePaise: formData.get("pricePaise"),
+    pricePaise: formData.get("price"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid variant update", success: null };

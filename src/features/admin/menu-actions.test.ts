@@ -41,16 +41,16 @@ describe("Admin menu edit actions role checks", () => {
       const itemFd = new FormData();
       itemFd.set("itemId", VALID_UUID);
       itemFd.set("name", "Updated");
-      itemFd.set("basePricePaise", "15000");
+      itemFd.set("basePrice", "150");
 
       const modFd = new FormData();
       modFd.set("modifierId", VALID_UUID);
       modFd.set("name", "Updated Mod");
-      modFd.set("priceDeltaPaise", "2000");
+      modFd.set("priceDelta", "20");
 
       const varFd = new FormData();
       varFd.set("variantId", VALID_UUID);
-      varFd.set("pricePaise", "18000");
+      varFd.set("price", "180");
 
       const [r1, r2, r3] = await Promise.all([
         updateItemAction({ error: null, success: null }, itemFd),

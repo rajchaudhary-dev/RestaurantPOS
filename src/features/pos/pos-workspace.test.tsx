@@ -135,4 +135,49 @@ describe("PosWorkspace Add Line form", () => {
     expect(screen.getByPlaceholderText("Void reason (required)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm Void" })).toBeInTheDocument();
   });
+
+  it("prefills payment input in rupees for an exact balance like ₹105.10", () => {
+    render(
+      <PosWorkspace
+        outletId="outlet-1"
+        role="cashier"
+        tables={[{ id: "t-1", name: "T1", capacity: 4, status: "occupied" }]}
+        orders={[{ id: "ord-1", table_id: "t-1", status: "billed", notes: "" }]}
+        orderLines={[
+          {
+            id: "line-1",
+            order_id: "ord-1",
+            name_snapshot: "Masala Chai",
+            variant_name_snapshot: null,
+            unit_price_paise: 10010,
+            quantity: 1,
+            notes: "",
+            kot_sent_at: null,
+            status: "sent",
+            cancel_reason: null,
+          },
+        ]}
+        bills={[
+          {
+            id: "bill-1",
+            order_id: "ord-1",
+            bill_number: 1,
+            subtotal_paise: 10010,
+            discount_paise: 0,
+            discount_reason: null,
+            cgst_paise: 250,
+            sgst_paise: 250,
+            total_paise: 10510,
+            status: "unpaid",
+          },
+        ]}
+        payments={[]}
+        items={[]}
+        combos={[]}
+      />
+    );
+
+    const amountInput = screen.getByLabelText("Payment amount (₹)") as HTMLInputElement;
+    expect(amountInput.value).toBe("105.10");
+  });
 });

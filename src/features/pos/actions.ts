@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRouteAccess, type CurrentMembership } from "@/shared/auth/session";
+import { rupeesSchema } from "@/shared/money/units";
 import {
   buildComboOrderLine,
   buildItemOrderLine,
@@ -563,15 +564,12 @@ export async function applyDiscountAction(
   const parsed = z
     .object({
       billId: z.string().uuid("Valid bill is required"),
-      discountPaise: z.coerce
-        .number()
-        .int()
-        .min(0, "Discount must be 0 or greater"),
+      discountPaise: rupeesSchema("Discount"),
       reason: z.string().trim().min(1, "Discount reason is required").max(300),
     })
     .safeParse({
       billId: formData.get("billId"),
-      discountPaise: formData.get("discountPaise"),
+      discountPaise: formData.get("discountAmount"),
       reason: formData.get("reason"),
     });
   if (!parsed.success) {
@@ -608,16 +606,15 @@ export async function recordPaymentAction(
     .object({
       billId: z.string().uuid("Valid bill is required"),
       method: z.enum(["cash", "upi", "card"]),
-      amountPaise: z.coerce
-        .number()
-        .int()
-        .min(1, "Payment amount must be at least 1 paise"),
+      amountPaise: rupeesSchema("Payment amount").refine((v) => v >= 1, {
+        message: "Payment amount must be greater than ₹0",
+      }),
       idempotencyKey: z.string().min(1),
     })
     .safeParse({
       billId: formData.get("billId"),
       method: formData.get("method") ?? "cash",
-      amountPaise: formData.get("amountPaise"),
+      amountPaise: formData.get("amount"),
       idempotencyKey: formData.get("idempotencyKey") ?? crypto.randomUUID(),
     });
   if (!parsed.success) {

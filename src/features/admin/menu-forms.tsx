@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { formatPaiseToRupeesInput } from "@/shared/money/units";
 import { StatusAlert } from "@/shared/ui/status-alert";
 import {
   addComboItemAction,
@@ -92,28 +93,29 @@ export function CreateItemForm({
       </div>
       <div className="rp-field">
         <label htmlFor="item-price" className="rp-label">
-          Base Price (paise, GST-excl.)
+          Base Price (₹, GST-excl.)
         </label>
         <input
           id="item-price"
-          name="basePricePaise"
-          type="number"
-          min={0}
+          name="basePrice"
+          type="text"
+          inputMode="decimal"
+          placeholder="e.g. 220 or 220.50"
           className="rp-input rp-input-sm rp-mono"
           required
         />
       </div>
       <div className="rp-field">
         <label htmlFor="item-gst" className="rp-label">
-          GST (bps, e.g. 500 = 5%)
+          GST (%)
         </label>
         <input
           id="item-gst"
-          name="gstRateBps"
-          type="number"
-          min={0}
-          max={10000}
-          defaultValue={500}
+          name="gstPercent"
+          type="text"
+          inputMode="decimal"
+          defaultValue="5"
+          placeholder="e.g. 5 or 18"
           className="rp-input rp-input-sm rp-mono"
           required
         />
@@ -164,13 +166,14 @@ export function CreateVariantForm({
       </div>
       <div className="rp-field">
         <label htmlFor="var-price" className="rp-label">
-          Price (paise)
+          Price (₹)
         </label>
         <input
           id="var-price"
-          name="pricePaise"
-          type="number"
-          min={0}
+          name="price"
+          type="text"
+          inputMode="decimal"
+          placeholder="e.g. 220 or 220.50"
           className="rp-input rp-input-sm rp-mono"
           required
         />
@@ -269,14 +272,15 @@ export function CreateModifierForm({
       </div>
       <div className="rp-field">
         <label htmlFor="mod-delta" className="rp-label">
-          Price Delta (paise)
+          Price Delta (₹)
         </label>
         <input
           id="mod-delta"
-          name="priceDeltaPaise"
-          type="number"
-          min={0}
-          defaultValue={0}
+          name="priceDelta"
+          type="text"
+          inputMode="decimal"
+          defaultValue="0"
+          placeholder="e.g. 0 or 20.50"
           className="rp-input rp-input-sm rp-mono"
           required
         />
@@ -357,28 +361,29 @@ export function CreateComboForm() {
       </div>
       <div className="rp-field">
         <label htmlFor="combo-price" className="rp-label">
-          Price (paise)
+          Price (₹)
         </label>
         <input
           id="combo-price"
-          name="pricePaise"
-          type="number"
-          min={0}
+          name="price"
+          type="text"
+          inputMode="decimal"
+          placeholder="e.g. 280 or 280.50"
           className="rp-input rp-input-sm rp-mono"
           required
         />
       </div>
       <div className="rp-field">
         <label htmlFor="combo-gst" className="rp-label">
-          GST (bps)
+          GST (%)
         </label>
         <input
           id="combo-gst"
-          name="gstRateBps"
-          type="number"
-          min={0}
-          max={10000}
-          defaultValue={500}
+          name="gstPercent"
+          type="text"
+          inputMode="decimal"
+          defaultValue="5"
+          placeholder="e.g. 5 or 18"
           className="rp-input rp-input-sm rp-mono"
           required
         />
@@ -511,13 +516,14 @@ export function ItemOverrideForm({
       </div>
       <div className="rp-field">
         <label htmlFor="ov-price" className="rp-label">
-          Override Price (paise, blank = base)
+          Override Price (₹, blank = base price)
         </label>
         <input
           id="ov-price"
-          name="pricePaise"
-          type="number"
-          min={0}
+          name="price"
+          type="text"
+          inputMode="decimal"
+          placeholder="Leave blank for base price"
           className="rp-input rp-input-sm rp-mono"
         />
       </div>
@@ -575,13 +581,14 @@ export function VariantOverrideForm({
       </div>
       <div className="rp-field">
         <label htmlFor="vov-price" className="rp-label">
-          Override Price (paise, blank = base)
+          Override Price (₹, blank = base price)
         </label>
         <input
           id="vov-price"
-          name="pricePaise"
-          type="number"
-          min={0}
+          name="price"
+          type="text"
+          inputMode="decimal"
+          placeholder="Leave blank for base price"
           className="rp-input rp-input-sm rp-mono"
         />
       </div>
@@ -618,11 +625,11 @@ export function EditItemForm({
         required
       />
       <input
-        name="basePricePaise"
-        type="number"
-        min={0}
-        defaultValue={item.base_price_paise}
-        aria-label="Item price (paise)"
+        name="basePrice"
+        type="text"
+        inputMode="decimal"
+        defaultValue={formatPaiseToRupeesInput(item.base_price_paise)}
+        aria-label="Item price (₹)"
         className="rp-input rp-input-sm rp-mono"
         style={{ width: 100 }}
         required
@@ -652,11 +659,11 @@ export function EditVariantForm({
       <input type="hidden" name="variantId" value={variant.id} />
       <span style={{ fontSize: 12, fontWeight: 600 }}>{variant.name}:</span>
       <input
-        name="pricePaise"
-        type="number"
-        min={0}
-        defaultValue={variant.price_paise}
-        aria-label={`${variant.name} price (paise)`}
+        name="price"
+        type="text"
+        inputMode="decimal"
+        defaultValue={formatPaiseToRupeesInput(variant.price_paise)}
+        aria-label={`${variant.name} price (₹)`}
         className="rp-input rp-input-sm rp-mono"
         style={{ width: 100 }}
         required
@@ -690,11 +697,11 @@ export function EditModifierForm({
         required
       />
       <input
-        name="priceDeltaPaise"
-        type="number"
-        min={0}
-        defaultValue={modifier.price_delta_paise}
-        aria-label="Modifier price delta (paise)"
+        name="priceDelta"
+        type="text"
+        inputMode="decimal"
+        defaultValue={formatPaiseToRupeesInput(modifier.price_delta_paise)}
+        aria-label="Modifier price delta (₹)"
         className="rp-input rp-input-sm rp-mono"
         style={{ width: 90 }}
         required
